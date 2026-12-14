@@ -2,6 +2,53 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): K-given control. Contraction and "local chart" both come from in-context K inference
+
+Scripts `scripts/analyze_contraction.py` → `runs/contraction.json`, `figs/contraction_tracking.png`;
+`scripts/analyze_local_chart.py` → `runs/local_chart.json`, `figs/local_chart.png`.
+Runs: `cont_circ_Kgiven` (circle head, K fed in, otherwise identical to v2), `cont_circ_hiddenK_s1` (v2, seed 1,
+checkpoints every 1000 steps), `cont_symp_hiddenK`.
+
+**Final checkpoint, true orbits, t ≥ 32:**
+
+| run | ⟨log\|det J_t\|⟩ rot / isl / chaos | rel. Jacobian error | history ratio | λ1 regular orbits (true 0.027) |
+|---|---|---|---|---|
+| circ, K hidden (s1) | −0.083 / −0.081 / −0.037 | 4.8% / 3.8% / 1.8% | 0.14 / 0.16 / 0.12 | −0.001 / 0.001 |
+| circ, **K given** | **−0.005 / −0.009 / −0.003** | **0.5% / 0.7% / 0.4%** | **0.004 / 0.004 / 0.003** | 0.023 / 0.023 |
+| symp, K hidden | 0 (exact) | 20% / 19% / 8% | – | – |
+
+- **Over training:**
+  - The hidden-K contraction falls from −0.30 to −0.08 on rotational orbits and is levelling off.
+  - The K-given contraction falls from −0.09 to −0.005 and is still decreasing.
+- **Contraction vs t:**
+  - K given: |s_t| ≈ 0.01–0.02 already at t = 1. It is not a context effect.
+  - K hidden: ~0.4 t^−0.4…0.6.
+- **Local chart.** Error of F_c vs T_K against distance r from the actual next state:
+
+  | run | r = 0 | r ≈ 0.2 | r ≈ 2 |
+  |---|---|---|---|
+  | K given | 7e-4 | ~9e-4 | 2–6e-3 |
+  | K hidden (both heads) | 1–3e-3 | 0.01–0.02 | 0.05–0.19 |
+
+  **The K-given model is a globally accurate map.**
+
+**Reading (this corrects the previous entry).**
+- **The redundancy hypothesis is falsified.** That entry blamed both the off-trajectory error and the contraction
+  on z_t being redundant with the history. But z_t is equally redundant with K given, and that model is
+  essentially Markov (history ratio 0.004), globally accurate and almost area-preserving.
+- **Both pathologies come from hidden K.** The hidden-K model does not factor into "estimate K̂ from the context,
+  then apply a global map T_K̂". Its use of the history is a trajectory-local computation: the history ratio is
+  0.14, and it decays with t together with the contraction. That computation is valid near the observed orbit
+  and degrades away from it. Contraction on the support and error off it are two faces of this entanglement.
+  The original "K-inference coupling" explanation was right in spirit. It is not a clean 1/t law, because the
+  model is not a Bayesian K-estimator followed by a fixed map.
+- **Small residual with K given.** The K-given model still has a one-signed but small contraction (−0.005),
+  shrinking with training. This looks like ordinary approximation bias.
+- **Implications:**
+  - The kick experiment is now a test of whether interventions force the hidden-K model to factor (K̂ + global
+    map), not of history redundancy.
+  - Greene on the K-given model (queued) tests the √ε argument with a ~1e-3 global error.
+
 ## 2026-12-14: The learned map is a local chart around the actual next state
 
 `scripts/analyze_local_chart.py`. Fix a context of L = 64 true points, place the free point at distance r from
@@ -17,8 +64,9 @@ linearly in r beyond r ≈ 0.03. Even at the context's own points the error is ~
 for a deterministic map z_t = T(z_{t−1}) is a function of the history, so next-step training never shows the
 model an input off the orbit. The "free point" maps of the previous entries are therefore extrapolations, and
 the Greene orbits (distance ~1 from z_L) probe the model where it was never trained. That explains
-K_c^θ ≈ 0.77 together with a one-step MSE of 1e-5.
+K_c^θ ≈ 0.77 together with a one-step MSE of 1e-5. [Later: this holds for the hidden-K models only.]
 
+**[Falsified by the K-given control, see the entry above: the K-given model is Markov and globally accurate.]**
 **A sharper hypothesis for the contraction of the unconstrained heads.** z_t is redundant with the history,
 so the loss cannot distinguish "read z_t" from "predict T²(z_{t−1})". Any mixture F = (1−α)T(z_t) + α·T²(z_{t−1})
 has the same loss on-distribution, and gives log|det ∂F/∂z_t| ≈ 2 log(1−α) < 0. The measured history ratio
