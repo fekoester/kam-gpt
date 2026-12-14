@@ -2,6 +2,59 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## Morning summary (2026-12-15): what the overnight runs established
+
+**Question.** Does a small transformer, trained on standard-map orbits, learn a map whose own KAM structure
+(Greene residues, last golden torus) matches the true one?
+
+**Answer: yes, to 1e-4, but only once two specific failure modes are removed.**
+
+| model (0.8M-param GPT, 10k steps) | K_c^θ (true 0.971635) | limiting factor |
+|---|---|---|
+| hidden K, clean orbits (circ or symp head) | ≈ 0.77 | the learned map is a *local chart*, accurate only near the actual next state |
+| hidden K, symp head, 2% kicked states | 0.9645 ± 0.006 | residual off-orbit shape error (4–6e-3) |
+| hidden K, symp head, 10% kicked states (2 seeds) | 0.9718 ± 0.002 | in-context K inference scatter, 1.5e-3 |
+| **K given, symp head** (with or without kicks) | **0.97153 ± 1e-4** (kicks), 0.9716 ± 2e-4 (none) | 1e-4 map error |
+| K given or kicked, circ head (not area-preserving) | 3/5 is right; orbits of period ≥ 13 mostly not found | dissipation / non-symplectic error |
+| reservoir computer, K given, closed loop | 0.980 | biased toward regularity |
+
+**Key findings**
+1. **The local-chart pathology is caused by in-context inference of K, not by the architecture.**
+   - A K-given model trained on clean orbits generalises off-orbit to 1e-4.
+   - A hidden-K model must read K from the history, and on clean data it learns a map that is correct only for
+     states consistent with that history.
+   - Training on 2–10% *kicked* states (the next input is perturbed, the target is still T(x)) forces the
+     factorisation "infer K, then apply T_K". With it the off-orbit error drops 30× and the spurious area
+     contraction disappears.
+   - This is a clean dose-response result, replicated across seeds and heads.
+2. **With K given and an exactly area-preserving head, the learned map reproduces the golden-approximant
+   thresholds 3/5 … 34/55 to within 1e-4.** That includes their alternation and geometric convergence, with
+   ratios of successive differences 2.47, 2.54, 2.62, 2.57 against the true 2.46, 2.55, 2.55, 2.70. The residues
+   track the true ones over 10 decades. Figure: `figs/greene_cont_symp_kick_Kgiven.png`.
+3. **In-context inference.**
+   - The kicked hidden-K model identifies K from a single transition: the median error drops from 0.36 to 0.02
+     between L = 1 and L = 2.
+   - The error saturates at 1.5e-3 by L ≈ 16.
+   - The rest of the map keeps sharpening, roughly as L^(−0.35). Figure: `figs/kinference.png`.
+4. **Exact symplecticity matters for high-period structure.** Unconstrained heads with ~0.3–0.5% area defects
+   give the right 3/5 threshold but lose most period-13+ orbits. The cause is only partly understood (see the
+   circ + kicks entry).
+5. **Closed-loop metrics are blind to all this.** Valid-prediction time and twin Lyapunov exponents barely
+   distinguish the models. The Greene residue of the learned map is a far sharper probe of whether "the physics"
+   was learned. The reservoir computer gets the dynamics right only in its closed loop, not as an input-output
+   map.
+
+**Open threads / suggested next steps**
+- **Hidden-K precision.** Can a bigger model, more steps or a longer context push the 1.5e-3 K-inference floor
+  down, and does K_c^θ follow?
+- **Critical scaling.** With the K-given model, test MacKay's renormalisation directly: residues at K_c^θ for
+  n up to 89–144, and the self-similar orbit scaling.
+- **Mechanism of the high-period orbit loss in circ heads.** Run continuation and Floquet moduli.
+- **Write-up.** The kick result plus the Greene-as-probe framing is the paper-shaped contribution, relative to
+  the parameter-aware reservoir-computing literature (Kong, Patel & Ott, Zhang et al.).
+
+---
+
 ## 2026-12-14 (night): circ + kicks, Greene: without exact area preservation the high-period orbits disappear
 
 `cont_circ_kick_hiddenK`, coarse plus fine grid (`runs_greene_circ_kick.log`).
