@@ -7,8 +7,8 @@ For each layer l (0 = embedding) and context position t in POS, fit
   * action   : ridge on (cos I, sin I) for rotational circles (I is defined mod 2pi); R^2
   * log FTLE : ridge, all orbits; R^2
   * K        : ridge (only meaningful for hidden-K runs; for K-given runs it is a sanity check)
-Controls (same targets): 'window-k' = Fourier features of the last k observed cells (k = 1, 8, 32),
-i.e. what a fixed-window, non-learned representation carries.
+Controls (same targets): 'window-k' = Fourier features of the last k observed cells (k = 1, 8, 32), plus
+(K, K^2, K^3) for K-given runs, i.e. what a fixed-window, non-learned representation carries.
 Results are also broken down by K bin to track the KAM transition.
 
 Usage: python scripts/probe.py runs/pilot_Kgiven
@@ -53,9 +53,12 @@ with torch.no_grad():
 feats = {k: np.concatenate(v) for k, v in feats.items()}
 n_layers = len(resid)
 ff = fourier_features(zin, 4).numpy()  # (N, T, 16)
+Kcol = ds['K'][:, None] if ck['cfg'].get('use_K', True) else np.zeros((N, 0))
 for k in (1, 8, 32):
     for t in POS:
-        feats[(f'win{k}', t)] = ff[:, max(0, t - k + 1):t + 1].reshape(N, -1)
+        # controls get K too when the model is given K, so they are compared on equal information
+        win = ff[:, max(0, t - k + 1):t + 1].reshape(N, -1)
+        feats[(f'win{k}', t)] = np.concatenate([win, Kcol, Kcol ** 2, Kcol ** 3], 1)
 
 rng = np.random.default_rng(0)
 perm = rng.permutation(N); tr, te = perm[:int(0.7 * N)], perm[int(0.7 * N):]

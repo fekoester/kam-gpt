@@ -51,8 +51,8 @@ class LearnedMap:
         Q, P = torch.meshgrid(g, g, indexing='ij')
         z = torch.stack([Q.ravel(), P.ravel()], 1)
         out = []
-        for s in range(0, len(z), 2048):
-            _, J = self.F_and_J(z[s:s + 2048])
+        for s in range(0, len(z), 256):
+            _, J = self.F_and_J(z[s:s + 256])
             out.append(torch.log(torch.abs(torch.linalg.det(J))))
         return torch.cat(out).view(n, n).numpy()
 

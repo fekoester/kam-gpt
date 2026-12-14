@@ -2,6 +2,32 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14: Pilot T final (10k steps): entropy and probes
+
+**Entropy.** CE over the last 32 positions: 0.38 rotational / 0.35 island / 0.53 chaotic, against the oracle's
+0.04 / 0.03 / 0.18. The model now uses about 20 steps of context (about 10 at step 3000). Its excess over the
+oracle is about 0.3 nats/step, roughly independent of class and FTLE, which points to a resolution limit: the
+model never localizes the state within a cell. Example predictions (`figs/examples_pilot_Kgiven_K*.png`) put
+the mass on the right 2–4 cells. Training curves are still falling. **Compute-limited.**
+
+**Probes** (20k held-out-split orbits, t = 127; controls = Fourier features of the last k cells + K, K², K³):
+
+| target | best layer | window-8 + K | window-32 + K |
+|---|---|---|---|
+| class (balanced acc.) | 0.893 (L1) | 0.897 | 0.902 |
+| log FTLE (R²) | 0.689 (L1) | 0.646 | 0.656 |
+| winding (R², regular) | 0.877 (L1) | 0.984 | 0.990 |
+| action (R², rotational) | 0.971 (L1) | 0.999 | 0.999 |
+
+Sanity check: layer 0 = window-1 + K exactly (0.778 vs 0.779). Information peaks at layer 1 and decays toward
+the output (layer 4: winding R² 0.22), as the late layers specialize to the next-cell readout.
+**Reading:** the pilot's residual stream carries no more about the KAM labels than a linear readout of the last
+8 raw observations. No evidence of a learned invariant. This is a null result at this scale, consistent with
+the entropy picture: the model has not learned the filter.
+
+![training](../figs/training_pilot_Kgiven.png)
+![examples](../figs/examples_pilot_Kgiven_K0.97.png)
+
 ## 2026-12-14: Bayes oracle vs Pesin; pilot T at step 3000
 
 Eval set: 7 K values × 600 orbits, 32×32 partition, T = 128 (`data/eval_grid.npz`, seed 12345).
