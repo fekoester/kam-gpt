@@ -1,4 +1,10 @@
 __pycache__/
+*.nbi
+*.nbc
+.pytest_cache/
+# large / regenerable artifacts
 runs/*/ckpt.pt
-*.log
+runs/*/*.npy
 data/*.npz
+data/*.npy
+*.log
