@@ -43,3 +43,20 @@ def test_newton_residues(lm, m, n):
     R_true, p_true, _ = residue_at(np.pi, m, n, K)
     z, R, G, M, ok = lm.periodic_orbit([np.pi + 0.01, p_true + 0.01], n)
     assert ok and abs(R - R_true) < 1e-8
+
+
+def test_kv_cache_matches_full_pass():
+    import numpy as np
+    import torch
+    from kamgpt.model import OrbitGPT
+    from kamgpt.learned_map import LearnedMap
+    torch.manual_seed(0)
+    for head, use_K in (('circ', False), ('circ', True), ('reg', False)):
+        m = OrbitGPT(d=32, n_layer=2, n_head=4, T=80, use_K=use_K, head=head)
+        ctx = np.random.default_rng(0).uniform(0, 2 * np.pi, (64, 2))
+        lm = LearnedMap(m, ctx, K=0.9 if use_K else None)
+        z = torch.rand(40, 2, dtype=torch.float64) * 2 * np.pi
+        fast = lm.F(z)
+        lm.kv = None
+        slow = lm.F(z)
+        assert torch.allclose(fast, slow, atol=1e-10), (head, use_K, (fast - slow).abs().max())

@@ -1,6 +1,6 @@
 """Greene's residue criterion on a learned map: K_c^theta.
 
-For a hidden-K continuous run, each context c (first L points of a chaotic orbit at K) defines a 2D
+For a continuous run (transformer or reservoir computer; K hidden or given), each context c (first L points of a chaotic orbit at K) defines a 2D
 map F_c. For every golden approximant m/n we Newton-solve F_c^n(z) = z + (2 pi m, 0) starting from the
 true symmetric orbit at K, check the rotation number, and record the residue R = (2 - Tr M)/4.
 
@@ -28,9 +28,16 @@ torch.set_num_threads(int(os.environ.get('THREADS', 4)))
 run = sys.argv[1]; name = os.path.basename(run.rstrip('/'))
 n_ctx = int(sys.argv[2]) if len(sys.argv) > 2 else 3
 root = os.path.join(os.path.dirname(__file__), '..')
-ck = torch.load(os.path.join(run, 'ckpt.pt'), weights_only=False)
-cfg = ck['cfg']
-assert not cfg['use_K'], 'hidden-K runs only'
+if os.path.exists(os.path.join(run, 'rc.npz')):          # reservoir computer run
+    from kamgpt.rc import Reservoir, RCMap
+    rc = Reservoir.from_state(dict(np.load(os.path.join(run, 'rc.npz'), allow_pickle=True)))
+    use_K = rc.use_K
+    make_map = lambda c, K: RCMap(rc, c, K if use_K else None)
+else:                                                     # transformer run
+    ck = torch.load(os.path.join(run, 'ckpt.pt'), weights_only=False)
+    cfg = ck['cfg']; use_K = cfg['use_K']
+    _model = OrbitGPT(**cfg); _model.load_state_dict(ck['model'])
+    make_map = lambda c, K: LearnedMap(_model, c, K if use_K else None)
 L = 64
 t0 = time.time()
 
@@ -51,10 +58,6 @@ def R_true(n, K):
 
 def P_true(n, K):
     return float(np.interp(K, Kfine, Ptrue[n]))
-
-
-def load():
-    m = OrbitGPT(**cfg); m.load_state_dict(ck['model']); return m
 
 
 def chaotic_contexts(K, k, seed):
@@ -91,12 +94,11 @@ jpath = os.path.join(run, 'greene.json')
 if os.environ.get('GREENE_APPEND') and os.path.exists(jpath):   # reuse K values already computed
     rows = json.load(open(jpath))['rows']
 done_K = {round(r['K'], 3) for r in rows}
-model = load()
 for K in Ks:
     if round(float(K), 3) in done_K:
         continue
     for ci, c in enumerate(chaotic_contexts(K, n_ctx, seed=int(K * 1000))):
-        lm = LearnedMap(model, c)
+        lm = make_map(c, K)
         Ke = K_eff(lm)
         for (m, n, q0, Kn) in fams:
             # seeds: points along the true elliptic orbit at K_eff (fallback K). The learned map is not
@@ -108,14 +110,14 @@ for K in Ks:
                 Ks_, p_s = K, P_true(n, K)
             seeds = orbits(np.array([q0]), np.array([p_s]), np.array([Ks_]), n)[0][:: max(1, n // 6)][:6]
             sols = []
-            for zs in seeds:
-                z, Rl, G, M, ok = lm.periodic_orbit(np.mod(zs, TWO_PI), n, iters=60)
+            Zs, Rs, Gs, Ms, oks = lm.periodic_orbits(np.mod(seeds, TWO_PI), n, iters=60)
+            for z, Rl, M, ok, zs in zip(Zs, Rs, Ms, oks, seeds):
                 if not ok:
                     continue
                 # increments are wrapped to [-pi, pi), so the lifted winding of an m/n orbit is m mod n
                 wn = winding(lm, z, n)
                 if abs(wn - round(wn)) < 1e-3 and (round(wn) - m) % n == 0:
-                    sols.append((Rl, z, np.linalg.det(M), zs))
+                    sols.append((float(Rl), z, np.linalg.det(M), zs))
             ell = [x for x in sols if x[0] > 0]; hyp = [x for x in sols if x[0] < 0]
             for kind, lst in (('ell', ell), ('hyp', hyp)):
                 if not lst:
