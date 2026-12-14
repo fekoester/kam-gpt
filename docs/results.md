@@ -2,6 +2,43 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): In-context inference of K: one transition identifies K; the map keeps sharpening for ~100 steps
+
+Measured with `scripts/analyze_kinference.py`, giving `runs/kinference.json` and `figs/kinference.png`.
+- **Contexts.** Each context is the first L states of an orbit, L = 1…127, for K ∈ {0.5, 0.7, 0.97, 1.2, 1.4},
+  with 6 rotational, 6 island and 6 chaotic orbits per K.
+- **What is measured.** The free point defines F_c. On a 48×48 grid of the whole torus, measure:
+  - K_eff, a least-squares fit of Δp to sin q;
+  - the shape error rms|F_c − T_{K_eff}|, the part of the map error that a K shift cannot absorb.
+
+**Kick-trained hidden-K models** (`cont_symp_kick_hiddenK`; seed 1 is the same within noise):
+
+| L | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 127 |
+|---|---|---|---|---|---|---|---|---|
+| median \|K_eff − K\| | 0.36 | 0.019 | 0.006 | 0.004 | 0.0017 | 0.0016 | 0.0012 | 0.0013 |
+| shape error | 0.21 | 0.029 | 0.010 | 0.006 | 0.0042 | 0.0032 | 0.0027 | 0.0023 |
+
+**How the inference works:**
+- **With L = 1 there is no transition in the context.** The model outputs the prior: K_eff ≈ the centre of the
+  training range, with error 0.36.
+- **With L = 2, one transition, the median error drops 20×.** This matches the information-theoretic fact that a
+  single step identifies K = Δp / sin q. The rms (0.17) is dominated by contexts whose first point has
+  sin q ≈ 0, where one step is uninformative.
+- **By L ≈ 16 the inference error saturates** at ~1.5e-3. This is the K_eff scatter that limits the hidden-K
+  K_c^θ.
+- **The shape error keeps falling** after K is pinned, roughly as L^(−0.35) from L = 8 to 127. The model keeps
+  refining its map with more context, beyond the one parameter it needs to know.
+- **The circ head with kicks** behaves the same way, with a ~3× higher floor: 2–3e-3 in K, 8e-3 in shape.
+
+**Models without kicks: the global K_eff is not meaningful.**
+- `cont_symp_hiddenK`: median |K_eff − K| ≈ 0.07 at every L ≥ 8, shape error ≈ 0.07.
+- `cont_circ_hiddenK_s1`: 0.1–0.3.
+- `rc_hiddenK` (frozen map): ~1.
+
+These models are accurate only on their local chart, so a whole-torus fit reports their global distortion rather
+than inference error. This is the same pathology seen before from another angle. With kicks the global fit
+becomes meaningful, and the inference error becomes the small number above.
+
 ## 2026-12-14 (night): Control: with K given, kicks are not needed (cont_symp_Kgiven)
 
 `cont_symp_Kgiven` is the same as `cont_symp_kick_Kgiven` with kick_prob = 0, so it trains on clean orbits only.
