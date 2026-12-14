@@ -8,3 +8,4 @@ runs/*/*.npy
 data/*.npz
 data/*.npy
 *.log
+runs/*/threads
