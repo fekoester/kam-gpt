@@ -29,6 +29,15 @@ class LearnedMap:
         self.K = None if K is None else torch.tensor([float(K)], dtype=torch.float64)
         for p in self.m.parameters():
             p.requires_grad_(False)
+        # 'symp' head: the shear coefficients at position L come from the residual stream at L-1, i.e. from
+        # the context alone, so F_c is an explicit composition of shears; precompute them once (exact).
+        self.coef = None
+        if getattr(self.m, 'head_type', None) == 'symp':
+            with torch.no_grad():
+                x = self.m.embed(self.ctx, self.K)
+                for blk in self.m.blocks:
+                    x = blk(x)
+                self.coef = self.m.head(self.m.lnf(x[:, -1])).view(1, self.m.n_shear, 2, 2, self.m.n_mode)
 
     def _seq(self, z):
         B = z.shape[0]
@@ -36,6 +45,8 @@ class LearnedMap:
 
     def F(self, z):
         """z: (B, 2) tensor (lifted ok) -> (B, 2) lifted image (q advanced by the wrapped increment)."""
+        if self.coef is not None:
+            return z + self.m._shears(z, self.coef.expand(z.shape[0], -1, -1, -1, -1))
         K = None if self.K is None else self.K.expand(z.shape[0])
         g = self.m(self._seq(z), K)[:, -1]
         return z + g

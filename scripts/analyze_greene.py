@@ -91,19 +91,37 @@ for K in Ks:
         lm = LearnedMap(model, c)
         Ke = K_eff(lm)
         for (m, n, q0, Kn) in fams:
-            # start from the true orbit at K_eff (closest true map); fall back to K
-            for Kstart in (Ke, K):
-                zs = np.array([q0, P_true(n, min(max(Kstart, 0), 1.25)) % TWO_PI])
-                if np.isfinite(zs[1]):
-                    break
-            z, Rl, G, M, ok = lm.periodic_orbit(zs, n, iters=60)
-            wn = winding(lm, z, n) if ok else np.nan
-            ok_rot = bool(ok and abs(wn - m) < 0.05)
-            rows.append(dict(K=float(K), ctx=ci, K_eff=Ke, m=m, n=n, R_learned=float(Rl), ok=ok,
-                             ok_rot=ok_rot, winding=wn, detM=float(np.linalg.det(M)),
-                             R_true_K=R_true(n, K), R_true_Keff=R_true(n, Ke),
-                             dz=float(np.linalg.norm((z - zs + np.pi) % TWO_PI - np.pi))))
-        print(f'K={K} ctx={ci} K_eff={Ke:.4f} ok={sum(r["ok_rot"] for r in rows if r["K"] == K and r["ctx"] == ci)}/{len(fams)}'
+            # seeds: points along the true elliptic orbit at K_eff (fallback K). The learned map is not
+            # reversible, so its m/n orbits are displaced; several seeds catch both the elliptic (R > 0) and
+            # the hyperbolic (R < 0) member of the Birkhoff pair.
+            Ks_ = min(max(Ke, 0.0), 1.25)
+            p_s = P_true(n, Ks_)
+            if not np.isfinite(p_s):
+                Ks_, p_s = K, P_true(n, K)
+            seeds = orbits(np.array([q0]), np.array([p_s]), np.array([Ks_]), n)[0][:: max(1, n // 6)][:6]
+            sols = []
+            for zs in seeds:
+                z, Rl, G, M, ok = lm.periodic_orbit(np.mod(zs, TWO_PI), n, iters=60)
+                if not ok:
+                    continue
+                # increments are wrapped to [-pi, pi), so the lifted winding of an m/n orbit is m mod n
+                wn = winding(lm, z, n)
+                if abs(wn - round(wn)) < 1e-3 and (round(wn) - m) % n == 0:
+                    sols.append((Rl, z, np.linalg.det(M), zs))
+            ell = [x for x in sols if x[0] > 0]; hyp = [x for x in sols if x[0] < 0]
+            for kind, lst in (('ell', ell), ('hyp', hyp)):
+                if not lst:
+                    rows.append(dict(K=float(K), ctx=ci, K_eff=Ke, m=m, n=n, kind=kind, ok_rot=False,
+                                     R_learned=np.nan, R_true_K=R_true(n, K), R_true_Keff=R_true(n, Ke)))
+                    continue
+                Rl, z, dM, zs = lst[0]
+                # the n points of one orbit all give the same residue: report the spread as a check
+                rows.append(dict(K=float(K), ctx=ci, K_eff=Ke, m=m, n=n, kind=kind, ok_rot=True,
+                                 R_learned=float(Rl), R_spread=float(np.ptp([x[0] for x in lst])),
+                                 n_found=len(lst), detM=float(dM), R_true_K=R_true(n, K),
+                                 R_true_Keff=R_true(n, Ke),
+                                 dz=float(np.linalg.norm((z - zs + np.pi) % TWO_PI - np.pi))))
+        print(f'K={K} ctx={ci} K_eff={Ke:.4f} ell={sum(r["ok_rot"] for r in rows if r["K"] == K and r["ctx"] == ci and r["kind"] == "ell")}/{len(fams)} hyp={sum(r["ok_rot"] for r in rows if r["K"] == K and r["ctx"] == ci and r["kind"] == "hyp")}/{len(fams)}'
               f'  {time.time() - t0:.0f}s', flush=True)
 
 
@@ -133,13 +151,13 @@ def crossing(x, R, target=0.25, lo=0.02, hi=3.0):
 
 summary = []
 for (m, n, q0, Kn) in fams:
-    rr = [r for r in rows if r['n'] == n and r['ok_rot']]
+    rr = [r for r in rows if r['n'] == n and r['ok_rot'] and r['kind'] == 'ell']
     Kx_K, eK = crossing([r['K'] for r in rr], [r['R_learned'] for r in rr])
     Kx_E, eE = crossing([r['K_eff'] for r in rr], [r['R_learned'] for r in rr])
     lr = np.array([np.log(r['R_learned'] / r['R_true_Keff']) for r in rr
                    if r['R_learned'] > 0 and r['R_true_Keff'] > 0])
     summary.append(dict(m=m, n=n, K_n_true=Kn, K_n_theta_vsK=Kx_K, err_vsK=eK, K_n_theta_vsKeff=Kx_E,
-                        err_vsKeff=eE, n_ok=len(rr), n_tot=sum(r['n'] == n for r in rows),
+                        err_vsKeff=eE, n_ok=len(rr), n_tot=sum(r['n'] == n and r['kind'] == 'ell' for r in rows),
                         log_ratio_mean=float(lr.mean()) if len(lr) else np.nan,
                         log_ratio_std=float(lr.std()) if len(lr) else np.nan))
     print(summary[-1], flush=True)
@@ -153,7 +171,7 @@ fig, ax = plt.subplots(1, 3, figsize=(18, 5.2))
 for (m, n, q0, Kn), col in zip(fams, cols):
     s = (Kfine > 0.8) & (Kfine < 1.12)
     ax[0].semilogy(Kfine[s], np.abs(Rtrue[n][s]), color=col, lw=1)
-    rr = [r for r in rows if r['n'] == n and r['ok_rot']]
+    rr = [r for r in rows if r['n'] == n and r['ok_rot'] and r['kind'] == 'ell']
     ax[0].semilogy([r['K_eff'] for r in rr], np.abs([r['R_learned'] for r in rr]), 'o', ms=3.5, color=col,
                    label=f'{m}/{n}')
     ax[1].loglog(np.abs([r['R_true_Keff'] for r in rr]), np.abs([r['R_learned'] for r in rr]), 'o', ms=3.5,
