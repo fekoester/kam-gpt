@@ -2,6 +2,36 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): circ + kicks, Greene: without exact area preservation the high-period orbits disappear
+
+`cont_circ_kick_hiddenK`, coarse plus fine grid (`runs_greene_circ_kick.log`).
+
+| m/n | true K_n | learned K_n^θ | orbits found |
+|---|---|---|---|
+| 3/5 | 0.9779 | 0.983 ± 0.004 | 95/130 |
+| 5/8 | 0.9690 | no crossing | 75/130 |
+| 8/13 | 0.9726 | no crossing | 20/130 |
+| 13/21 | 0.9712 | no crossing | 8/130 |
+| 21/34 | 0.9718 | no crossing | 4/130 |
+
+Newton converges for fewer and fewer of the seeds as the period grows. This is the same pattern as the K-given
+circ model, even though this map is globally accurate (shape error 8e-3, |log det| ≈ 3e-3).
+
+**Cause not yet pinned down.** There are two candidates.
+- **(a) Dissipation.** With log det ≈ −ε, an elliptic m/n orbit becomes a weak sink and can be lost in a
+  saddle-node bifurcation once nε/2 is comparable to its stability angle arccos(1 − 2R).
+  - Near K_c, where R ≈ 1/4, that angle is ≈ π/3, while nε/2 ≈ 0.02 for n = 13 and ε = 3e-3. So (a) can explain
+    the losses at low K, where R ~ 1e-4 and the angle ≈ 2√R ~ 0.02.
+  - It does not explain why the near-critical orbits are lost.
+- **(b) Shape error.** The map's 8e-3 non-symplectic error, of unknown harmonic content, displaces or destroys
+  the high-n orbits at the scale of their islands, so Newton seeded from the true orbit fails or converges to the
+  wrong winding.
+- **The test, not done:** continuation in K from a converged low-K orbit, and the Floquet modulus of the 5/8
+  orbits that are found.
+
+Either way, the practical conclusion stands: an exactly symplectic parametrisation is needed for Greene-level
+fidelity beyond period ~8, and kicks alone are not enough.
+
 ## 2026-12-14 (night): In-context inference of K: one transition identifies K; the map keeps sharpening for ~100 steps
 
 Measured with `scripts/analyze_kinference.py`, giving `runs/kinference.json` and `figs/kinference.png`.
