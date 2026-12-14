@@ -35,8 +35,9 @@ L = 64
 t0 = time.time()
 
 # ---- true golden residues: K_n, and R_n(K) on a fine grid for interpolation
-gk = greene_Kc(kmax=9)                       # (m, n, q0, K_n) for 1/1 ... 34/55
-fams = [(m, n, q0, Kn) for (m, n, q0, Kn) in gk if 5 <= n <= 34]
+NMAX = int(os.environ.get('GREENE_NMAX', 34))   # 34 -> up to 21/34; 55 -> also 34/55
+gk = greene_Kc(kmax=9 if NMAX <= 55 else 10)  # (m, n, q0, K_n) for 1/1 ... 34/55 (55/89)
+fams = [(m, n, q0, Kn) for (m, n, q0, Kn) in gk if 5 <= n <= NMAX]
 Kfine = np.round(np.arange(0.0, 1.25 + 1e-9, 0.0025), 4)
 Rtrue, Ptrue = {}, {}
 for (m, n, q0, Kn) in fams:
