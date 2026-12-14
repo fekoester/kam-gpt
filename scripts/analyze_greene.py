@@ -144,7 +144,7 @@ def logistic_Kc(x, y, n_boot=200):
         pr = np.clip(1 / (1 + np.exp(z)), 1e-9, 1 - 1e-9)
         return -(y * np.log(pr) + (1 - y) * np.log(1 - pr)).sum()
 
-    if y.min() == y.max():
+    if len(y) < 3 or y.min() == y.max():
         return np.nan, np.nan, np.nan
     fit = lambda xx, yy: minimize(nll, [np.median(xx), np.log(0.05)], args=(xx, yy), method='Nelder-Mead').x
     th = fit(x, y)
