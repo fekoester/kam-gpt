@@ -26,8 +26,20 @@ circ model, even though this map is globally accurate (shape error 8e-3, |log de
 - **(b) Shape error.** The map's 8e-3 non-symplectic error, of unknown harmonic content, displaces or destroys
   the high-n orbits at the scale of their islands, so Newton seeded from the true orbit fails or converges to the
   wrong winding.
-- **The test, not done:** continuation in K from a converged low-K orbit, and the Floquet modulus of the 5/8
-  orbits that are found.
+- **Where the elliptic orbits are found** (circ + kicks; the K-given circ model is in brackets):
+
+  | n | K < 0.9 | K ≥ 0.9 |
+  |---|---|---|
+  | 5 | 15/40 (13/40) | 80/90 (80/90) |
+  | 8 | 8/40 (0/40) | 67/90 (74/90) |
+  | 13 | 0/40 (0/40) | 20/90 (28/90) |
+  | 21 | 0/40 (0/40) | 8/90 (12/90) |
+
+  - **Low K:** the losses are near-total, as mechanism (a) predicts, because the orbits are only weakly elliptic
+    there.
+  - **Near K_c:** for n ≥ 13 most are lost as well, which needs (b).
+- **The test, not done:** continuation in K from a converged orbit, and the Floquet moduli of the orbits that are
+  found.
 
 Either way, the practical conclusion stands: an exactly symplectic parametrisation is needed for Greene-level
 fidelity beyond period ~8, and kicks alone are not enough.
