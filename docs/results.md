@@ -2,6 +2,76 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14: Area-preserving control ('symp' head) and Greene's criterion: K_c^θ ≈ 0.77 vs K_c = 0.9716
+
+Run `cont_symp_hiddenK`: same backbone as model C v2, but the head outputs Fourier coefficients of two pairs
+of shears p ← p + f_j(q), q ← q + p + g_j(p). The coefficients come from position t−1, so for a fixed context
+the learned map F_c is an exact composition of shears and has det J ≡ 1. K stays hidden.
+Scripts: `scripts/analyze_learned_map.py`, `scripts/analyze_greene.py` → `runs/cont_symp_hiddenK/{learned_map,greene}.json`,
+`figs/learned_{portraits,map}_cont_symp_hiddenK.png`, `figs/greene_cont_symp_hiddenK.png`.
+
+**Fit and global map.**
+- **Late-position MSE beats the circle head:** 2.4e-6 / 2.7e-6 / 1.0e-5 (rot / isl / chaos), against
+  4e-6 / 8e-6 / 3e-5 for v2. A seed-1 rerun of v2 gives 4.1e-6 / 7.9e-6 / 3.3e-5, so the v2 numbers are
+  seed-stable.
+- **The constraint is satisfied exactly:** log|det J| = 0 to 1e-16 everywhere, λ1+λ2 = O(1e-18), det M = 1 ± 1e-13
+  for Floquet matrices of period up to 34. Tori are closed invariant curves again, with no attractors.
+- **K inference is better.** The rms of the non-(K sin q) part of the learned kick over the torus is 0.02–0.10,
+  against 0.05–0.75 for v2. K_eff is also closer to K:
+  - K = 0.5 → 0.63–0.67 (v2: 0.87–0.93);
+  - K = 0.97 → 1.01–1.04 (v2: 1.06–1.26).
+- **Lyapunov exponents, chaotic ICs:**
+  - K = 1.4: λ1 = 0.274 vs FTLE 0.269 (v2: 0.13).
+  - K = 0.97: λ1 = 0.178 vs 0.088.
+- **Lyapunov exponents, regular ICs: the learned map is too chaotic.** Most true-regular ICs have λ1 = 0.01–0.2
+  under F_c:
+  - At K = 0.7 the rotational KAM tori of the true map are largely replaced by a chaotic sea; only the main
+    islands survive (portraits).
+  - At K = 1.4 the true-island ICs mostly stay regular (median λ1 = 0.011).
+
+**Greene residues.**
+- **Setup.** 23 K values in 0.50–1.10, 5 chaotic contexts each. Newton on F_c^n(z) = z + (2πm, 0) for golden
+  approximants 3/5 … 21/34, seeded along the true orbit at K_eff. The rotation number is checked mod n. The
+  elliptic (R > 0) member of each pair is kept.
+- **Learned residues sit well above the true ones at the same K_eff, and the gap grows with period:**
+
+  | orbit | median log(R^θ / R(K_eff)) | factor |
+  |---|---|---|
+  | 3/5 | 0.90 | 2.5× |
+  | 5/8 | 1.25 | 3.5× |
+  | 8/13 | 2.2 | 9× |
+  | 13/21 | 3.2 | 25× |
+  | 21/34 | 3.7 | 40× |
+
+  log R_n^θ − log R_n grows roughly linearly in n, as it does above criticality. So at K_eff ≈ K_c the learned
+  map sits on the supercritical side.
+- **Critical K.** K_n^θ is the 50% point of a logistic fit of the indicator [R_n^θ < 1/4] vs K_eff over
+  contexts:
+
+  | orbit | K_n^θ | true K_n |
+  |---|---|---|
+  | 5/8 | 0.789 ± 0.029 | 0.9690 |
+  | 8/13 | 0.768 ± 0.035 | 0.9726 |
+  | 13/21 | 0.765 ± 0.035 | 0.9712 |
+  | 21/34 | 0.801 ± 0.035 | 0.9718 |
+
+  The logistic width is about 0.08 in K, i.e. context-to-context scatter. The 3/5 fit is ill-conditioned
+  (0.66 ± 0.54). 21/34 is found for only 63 of 115 contexts.
+- **Hence K_c^θ ≈ 0.77 ± 0.03, against K_c = 0.9716.** The learned map breaks the golden torus at a
+  ~20% weaker nonlinearity than the true map.
+
+**Reading.** Making the map exactly symplectic removes the attractors and fixes the chaotic Lyapunov exponent at
+large K. But it exposes the next failure mode: torus destruction. The learned map is T_{K_eff} + δ with a small
+symplectic error δ (rms kick error a few 1e-2 off the context's support). Resonance widths scale as √amplitude
+(a kick harmonic ε sin kq opens a resonance of half-width ~2√(ε/k) in p), so a percent-level force error yields
+O(0.1–0.3) secondary resonances. Those overlap with the golden torus's neighbours well before K_c. Greene's
+criterion detects this cleanly and quantitatively, since R_n^θ/R_n grows with n.
+
+**Open.**
+- Is δ largest off the context's support? (Below K_c a chaotic context is confined to a layer and never visits
+  the golden torus.)
+- Does K_c^θ move towards K_c with longer contexts, more data or a multi-step loss?
+
 ## 2026-12-14: Mechanism tests on model C v2: parroting rejected; accurate dynamics, systematic area contraction
 
 `scripts/analyze_mechanism.py` → `runs/cont_circ_hiddenK/mechanism.json`, figures `figs/mech_*`.
