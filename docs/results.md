@@ -2,6 +2,55 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): The kick result replicates, scales with dose, and a K-given circ model is not enough
+
+**1. Seed replicate** (`cont_symp_kick_hiddenK_s1`: same recipe, kick_prob 0.1, σ = 0.3, seed 1; fine-grid Greene, 130 contexts × K):
+
+| m/n | true K_n | seed 0 K_n^θ | seed 1 K_n^θ |
+|---|---|---|---|
+| 3/5 | 0.9779 | 0.9770 ± 0.0014 | 0.9763 ± 0.0018 |
+| 5/8 | 0.9690 | 0.9695 ± 0.0021 | 0.9677 ± 0.0044 |
+| 8/13 | 0.9726 | 0.9729 ± 0.0018 | 0.9737 ± 0.0063 |
+| 13/21 | 0.9712 | 0.9714 ± 0.0020 | 0.9714 ± 0.0045 |
+| 21/34 | 0.9718 | 0.9718 ± 0.0020 | 0.9726 ± 0.0058 |
+
+- **K inference:** K_eff − K = 0.0001 ± 0.0016 (seed 0: −0.0002 ± 0.0015).
+- **Local-chart error is flat in r:** 1.0–2.9e-3 out to r ≈ 2.
+- **Residue ratios:** median log(R^θ/R(K_eff)) = 0.04, 0.08, 0.13, 0.22, 0.35 for n = 5…34. The growth with n is
+  what a fixed small map error does near K_c, where ∂log R/∂K grows roughly like the period, so these are not
+  independent discrepancies.
+- **Verdict:** the K_c^θ ≈ K_c result is not a lucky seed.
+
+**2. Kick-probability ablation (dose response).** Hidden K, symp head, kick size 0.3:
+
+| kick_prob | K_c^θ (from the 13/21 and 21/34 crossings) | off-chart error at r ≈ 1–2 | K_eff − K |
+|---|---|---|---|
+| 0 (`cont_symp_hiddenK`) | ≈ 0.77 ± 0.03 | 0.04–0.10 | +0.04 ± 0.065 |
+| 0.02 (`cont_symp_kick002_hiddenK`) | 0.9645 ± 0.006 | 4–6e-3 | +0.001 ± 0.003 |
+| 0.1 (seeds 0, 1) | 0.9718 ± 0.002 | 2–3e-3 | 0.000 ± 0.0016 |
+
+- **2% kicks get most of the way.** With p = 0.02, all five approximant thresholds sit 0.006–0.010 below the true
+  ones: 0.9682, 0.9628, 0.9654, 0.9643, 0.9647. The K_n alternation is mostly washed out, and residues run
+  higher (median log ratio 0.09 → 0.85).
+- **The bias is in the map's shape, not in K inference.** K_eff is essentially unbiased, so a small
+  off-orbit error that K_eff does not capture shifts the torus-breakup point. This fits the √ε fragility
+  estimate: a 3–5e-3 force error of the wrong harmonic content is enough to move K_c by ~1%.
+
+**3. K-given circ transformer, frozen-map Greene** (`cont_circ_Kgiven`). This is a Markov model given K, so the
+frozen map is also its closed-loop map. Its Jacobian is ~0.5% off and ⟨log det⟩ ≈ −0.005: slightly dissipative.
+- **K_eff − K = +0.0035 ± 0.0008.** A small, systematic overshoot of the kick amplitude, even though K is given.
+- **Approximant thresholds:**
+  - **3/5:** 0.9777 ± 0.0009 vs true 0.9779, good.
+  - **5/8:** 0.982 ± 0.004 vs 0.9690, wrong. The alternation is lost.
+  - **8/13 and up:** Newton finds the orbits less and less often (28/130, 12/130, 5/130 converged), so there is
+    no reliable crossing.
+- **Interpretation.** In a slightly dissipative twist map, high-period Birkhoff orbits turn into attracting or
+  repelling pairs and can disappear in saddle-node bifurcations, so the conservative Greene picture stops
+  applying above period ~8. Under the symmetric residue, the 3/5 crossing is still accurate.
+- **Lesson:** a 0.5% Jacobian error with det ≠ 1 is enough to destroy the high-order residue structure. Area
+  preservation (the symp head) is what makes the long-period probes meaningful, and the kicks are what make the
+  map globally correct.
+
 ## 2026-12-14 (night): Reservoir-computer baseline. It learns the map in its state, not in its input-output function
 
 Parameter-aware echo-state network (Kong/Lai; Zhang et al., PRE 2021): `kamgpt/rc.py`, `scripts/train_rc.py`.
