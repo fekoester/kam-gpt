@@ -165,7 +165,25 @@ for (m, n, q0, Kn) in fams:
     Kc_k, w_k, e_k = logistic_Kc(xk, y)
     lr = np.array([np.log(r['R_learned'] / r['R_true_Keff']) for r in rr
                    if r['R_learned'] > 0 and r['R_true_Keff'] > 0])
-    summary.append(dict(m=m, n=n, K_n_true=Kn, K_n_theta_vsKeff=Kc_e, width_vsKeff=w_e, err_vsKeff=e_e,
+    # second estimator: local log-linear fit of R vs K_eff in a window around the logistic crossing
+    Kll, ell_err = np.nan, np.nan
+    if np.isfinite(Kc_e):
+        Rv = np.array([r['R_learned'] for r in rr])
+        w = (np.abs(xe - Kc_e) < 0.02) & (Rv > 0)
+        if w.sum() >= 4 and np.ptp(xe[w]) > 1e-3:
+            A = np.stack([xe[w], np.ones(w.sum())], 1)
+            co, *_ = np.linalg.lstsq(A, np.log(Rv[w]), rcond=None)
+            if co[0] > 0:
+                Kll = float((np.log(0.25) - co[1]) / co[0])
+                bs = []
+                rg = np.random.default_rng(1); iw = np.where(w)[0]
+                for _ in range(200):
+                    j = rg.choice(iw, len(iw))
+                    cb = np.linalg.lstsq(np.stack([xe[j], np.ones(len(j))], 1), np.log(Rv[j]), rcond=None)[0]
+                    if cb[0] > 0:
+                        bs.append((np.log(0.25) - cb[1]) / cb[0])
+                ell_err = float(np.std(bs)) if bs else np.nan
+    summary.append(dict(m=m, n=n, K_n_true=Kn, K_n_theta_loglin=Kll, err_loglin=ell_err, K_n_theta_vsKeff=Kc_e, width_vsKeff=w_e, err_vsKeff=e_e,
                         K_n_theta_vsK=Kc_k, width_vsK=w_k, err_vsK=e_k,
                         n_ok=len(rr), n_tot=sum(r['n'] == n and r['kind'] == 'ell' for r in rows),
                         log_ratio_mean=float(lr.mean()) if len(lr) else np.nan,
