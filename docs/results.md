@@ -2,6 +2,31 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): Kicks also cure the unconstrained (circ) head: no contraction, no local chart
+
+`cont_circ_kick_hiddenK`: circ head (free 4-component output, not area-preserving by construction), hidden K,
+kick_prob 0.1, kick size 0.3. Measured with `scripts/analyze_contraction.py` and `scripts/analyze_local_chart.py`
+(`figs/contraction_tracking.png`, `figs/local_chart.png`).
+
+| final checkpoint, t ≥ 32 | ⟨log\|det J\|⟩ rot / isl / chaos | Jacobian error (median) | history ratio |
+|---|---|---|---|
+| circ hidden K, no kicks (s1) | −0.083 / −0.081 / −0.037 | 4–5% (regular), 1.8% (chaos) | 0.1–0.2 |
+| **circ hidden K, kicks** | **−0.0035 / −0.0037 / −0.0031** | **~1%** | **0.1–0.2** |
+| circ K given, no kicks | −0.005 / −0.009 / −0.003 | ~0.5% | 0.004 |
+
+- **The spurious contraction never develops.** It is already at the ~1e-2 level at step 1000; without kicks it is
+  −0.30 there.
+- **Local chart off the orbit.** The kick model's error stays at 2–6e-3 out to r ≈ 2, against 0.05–0.19 without
+  kicks.
+- **The history ratio stays high (~0.15):** the kicked model still reads K from the history, as it must.
+- **Correction to the "inference entanglement" picture.** Using the history is not what causes the local-chart
+  pathology. The cause is that on-orbit training never tells the network what to do with a free point that is
+  inconsistent with the history. A K-given model avoids the question because it needs no history at all. A
+  hidden-K model trained on kicked data learns to apply the inferred K to whatever state it is handed.
+- **λ1 bias is −0.01 to −0.015.** This is comparable to the other models.
+- **Pending:** Greene on this model, still running in queue D. Without exact area preservation it will probably
+  share the K-given circ model's problem with high-period orbits.
+
 ## 2026-12-14 (night): The kick result replicates, scales with dose, and a K-given circ model is not enough
 
 **1. Seed replicate** (`cont_symp_kick_hiddenK_s1`: same recipe, kick_prob 0.1, σ = 0.3, seed 1; fine-grid Greene, 130 contexts × K):
