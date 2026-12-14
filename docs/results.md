@@ -2,6 +2,66 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): K given, area-preserving head, kicks: K_c^θ = 0.97153, against true 0.971635
+
+`cont_symp_kick_Kgiven`: symp head, K given as input, kick_prob 0.1, kick size 0.3, the same 0.8M-parameter
+model and 10k steps. Analysed with `scripts/analyze_greene.py`; `GREENE_NMAX=55` adds 34/55, on a fine grid with
+step 0.0025 (`figs/greene_cont_symp_kick_Kgiven.png`).
+
+**Accuracy of the learned map.**
+- **Late-position MSE:** 1.1e-8 / 6e-9 / 5e-9 (rot / isl / chaos). That is ~300× below the hidden-K symp+kick
+  model and ~20× below the K-given reservoir computer.
+- **Off-orbit error is ~1e-4 everywhere,** flat out to r ≈ 2. K_eff − K = −2e-5 ± 1e-4.
+- **The residues track the true ones over 10 decades** (left panel). The 34/55 residue follows the true curve
+  down to ~1e-10 at K = 0.5, where the map-error floor takes over.
+
+**Greene thresholds** (log-linear crossing, 5 contexts × 31 K values):
+
+| m/n | true K_n | learned K_n^θ | difference |
+|---|---|---|---|
+| 3/5 | 0.977898 | 0.977854 | −4e-5 |
+| 5/8 | 0.969029 | 0.968960 | −7e-5 |
+| 8/13 | 0.972634 | 0.972558 | −8e-5 |
+| 13/21 | 0.971224 | 0.971144 | −8e-5 |
+| 21/34 | 0.971777 | 0.971683 | −9e-5 |
+| 34/55 | 0.971572 | 0.971473 | −1.0e-4 |
+
+The bootstrap errors are ~2e-5, so the −8e-5 offset is real. It is the same for every n, and it amounts to an
+effective K shift of 1e-4, about the size of the map error.
+
+**Approach to criticality.** Successive differences K_{n+1} − K_n:
+
+| | ratios of successive differences |
+|---|---|
+| learned | 2.47, 2.54, 2.62, 2.57 |
+| true | 2.46, 2.55, 2.55, 2.70 |
+
+The learned map reproduces the alternating geometric convergence of the approximant thresholds, not just the
+first crossing. Extrapolating with ratio r ≈ 2.6, K_c ≈ K_55 + (K_34 − K_55)/(1 + r), gives:
+
+| | K_c from extrapolation | reference |
+|---|---|---|
+| learned | 0.97153 | — |
+| true | 0.97163 | 0.971635 (Greene / MacKay) |
+
+So **K_c^θ = 0.97153 ± 0.0001**, a relative error of 1e-4.
+
+**What this says about the hierarchy:**
+
+| model | K_c^θ |
+|---|---|
+| free head, on-orbit data, hidden K | ≈ 0.77 |
+| + area preservation | ≈ 0.77 |
+| + kicks, hidden K | 0.9718 ± 0.002 (limited by K inference: K_eff scatter 1.6e-3) |
+| + K given | 0.97153 ± 0.0001 (limited by the 1e-4 map error) |
+
+- **The shift is linear in the map error.** The threshold shift (1e-4) is comparable to the off-orbit force error
+  (1e-4), so the √ε resonance-width amplification is not hurting here. The error is evidently smooth and
+  low-harmonic, so it renormalises K instead of opening resonances.
+- **Bottom line.** A small transformer trained with interventional (kicked) data and an area-preserving head
+  learns the standard map well enough that its own last KAM torus breaks at the right K to four significant
+  digits, including the alternation and geometric convergence of the golden approximants.
+
 ## 2026-12-14 (night): Kicks also cure the unconstrained (circ) head: no contraction, no local chart
 
 `cont_circ_kick_hiddenK`: circ head (free 4-component output, not area-preserving by construction), hidden K,
