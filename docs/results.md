@@ -36,9 +36,10 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
      between L = 1 and L = 2.
    - The error saturates at 1.5e-3 by L ≈ 16.
    - The rest of the map keeps sharpening, roughly as L^(−0.35). Figure: `figs/kinference.png`.
-4. **Exact symplecticity matters for high-period structure.** Unconstrained heads with ~0.3–0.5% area defects
-   give the right 3/5 threshold but lose most period-13+ orbits. The cause is only partly understood (see the
-   circ + kicks entry).
+4. **Exact symplecticity matters for high-period structure.** Unconstrained heads give the right 3/5
+   threshold but lose most period-13+ orbits. The kicked circ map has zero *mean* area defect but a ±2%
+   *pointwise* one (⟨|log det J|⟩ = 0.022). This turns elliptic points into sinks and breaks the tori under
+   iteration.
 5. **Closed-loop metrics are blind to all this.** Valid-prediction time and twin Lyapunov exponents barely
    distinguish the models. The Greene residue of the learned map is a far sharper probe of whether "the physics"
    was learned. The reservoir computer gets the dynamics right only in its closed loop, not as an input-output
@@ -49,7 +50,8 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
   down, and does K_c^θ follow?
 - **Critical scaling.** With the K-given model, test MacKay's renormalisation directly: residues at K_c^θ for
   n up to 89–144, and the self-similar orbit scaling.
-- **Mechanism of the high-period orbit loss in circ heads.** Run continuation and Floquet moduli.
+- **Penalty instead of architecture.** Can a symplecticity penalty, ‖JᵀΩJ − Ω‖ on kicked points, substitute
+  for the symp head?
 - **Write-up.** The kick result plus the Greene-as-probe framing is the paper-shaped contribution, relative to
   the parameter-aware reservoir-computing literature (Kong, Patel & Ott, Zhang et al.).
 
@@ -70,29 +72,25 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
 Newton converges for fewer and fewer of the seeds as the period grows. This is the same pattern as the K-given
 circ model, even though this map is globally accurate (shape error 8e-3, |log det| ≈ 3e-3).
 
-**Cause not yet pinned down.** There are two candidates.
-- **(a) Dissipation.** With log det ≈ −ε, an elliptic m/n orbit becomes a weak sink and can be lost in a
-  saddle-node bifurcation once nε/2 is comparable to its stability angle arccos(1 − 2R).
-  - Near K_c, where R ≈ 1/4, that angle is ≈ π/3, while nε/2 ≈ 0.02 for n = 13 and ε = 3e-3. So (a) can explain
-    the losses at low K, where R ~ 1e-4 and the angle ≈ 2√R ~ 0.02.
-  - It does not explain why the near-critical orbits are lost.
-- **(b) Shape error.** The map's 8e-3 non-symplectic error, of unknown harmonic content, displaces or destroys
-  the high-n orbits at the scale of their islands, so Newton seeded from the true orbit fails or converges to the
-  wrong winding.
-- **Where the elliptic orbits are found** (circ + kicks; the K-given circ model is in brackets):
+**Cause: a zero-mean but pointwise ±2% area defect.** Settled by `scripts/analyze_learned_map.py`
+(`figs/learned_portraits_cont_circ_kick_hiddenK.png`).
 
-  | n | K < 0.9 | K ≥ 0.9 |
-  |---|---|---|
-  | 5 | 15/40 (13/40) | 80/90 (80/90) |
-  | 8 | 8/40 (0/40) | 67/90 (74/90) |
-  | 13 | 0/40 (0/40) | 20/90 (28/90) |
-  | 21 | 0/40 (0/40) | 8/90 (12/90) |
+| model | ⟨log\|det J\|⟩ over the torus | ⟨\|log\|det J\|\|⟩ | shape error |
+|---|---|---|---|
+| circ, hidden K, no kicks | −0.094 | 0.26 | 0.16 |
+| circ, hidden K, kicks | −0.0004 | **0.022** | 0.005 |
+| symp (either) | 0 | 0 (exact) | — |
 
-  - **Low K:** the losses are near-total, as mechanism (a) predicts, because the orbits are only weakly elliptic
-    there.
-  - **Near K_c:** for n ≥ 13 most are lost as well, which needs (b).
-- **The test, not done:** continuation in K from a converged orbit, and the Floquet moduli of the orbits that are
-  found.
+- **What the kicks removed:** the *mean* contraction.
+- **What remains:** local compression and expansion of ±2% that cancel on average. Over an n-step orbit this
+  accumulates to n·0.02 ≈ 0.26 for n = 13. That is comparable to the stability angles of near-critical
+  island chains, so the elliptic orbits turn into sinks or sources, or are destroyed.
+- **The portraits show it directly:**
+  - At K = 0.7 the learned map's rotational tori break up.
+  - The elliptic fixed point (π, 0) becomes a spiral sink.
+  - Regular orbits acquire spurious λ1 ~ 1e-2.
+- **Consequence:** mechanisms (a) and (b) are the same thing. A non-symplectic error of 2% in the local Jacobian
+  determinant is fatal to long-period KAM structure, even when the map's values are accurate to 5e-3.
 
 Either way, the practical conclusion stands: an exactly symplectic parametrisation is needed for Greene-level
 fidelity beyond period ~8, and kicks alone are not enough.
