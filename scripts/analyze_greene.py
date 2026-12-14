@@ -222,7 +222,7 @@ for (m, n, q0, Kn), col, d in zip(fams, cols, summary):
     for b in np.unique(ib):
         if (ib == b).sum() >= 3:
             bc.append(xe[ib == b].mean()); fr.append(y[ib == b].mean())
-    ax[2].plot(bc, fr, 'o-', color=col, ms=4, lw=1, label=f'{m}/{n}: K_n^θ = {d["K_n_theta_vsKeff"]:.3f}')
+    ax[2].plot(bc, fr, 'o-', color=col, ms=4, lw=1, label=f'{m}/{n}: K_n^θ = {d["K_n_theta_loglin"]:.4f} (true {Kn:.4f})')
     ax[2].axvline(Kn, color=col, ls=':', lw=0.8)
 ax[2].axvline(K_C, color='r', ls='--', lw=0.8, label=f'true K_c = {K_C:.4f}')
 ax[2].set_xlabel('K_eff of the learned map'); ax[2].set_ylabel('fraction of contexts with R_n^θ < 1/4')

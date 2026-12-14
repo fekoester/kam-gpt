@@ -2,6 +2,51 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): Interventional training recovers K_c. Learned K_c^θ = 0.9718 ± 0.002 vs 0.97164
+
+Run `cont_symp_kick_hiddenK`: the symp head with K hidden, trained with state kicks. With probability 0.1 per
+step the next input is T(x_t) + δ (Gaussian, σ = 0.3, or a uniform resample of the state). The target is always
+T(x_t) − x_t. Evaluation is on clean orbits. Late MSE 3.6e-6 / 9.8e-6 / 3.1e-6 (rot / isl / chaos).
+Analyses: `analyze_greene.py` (23 K values in 0.50–1.10 plus 15 in 0.940–1.010, 5 chaotic contexts each),
+`analyze_learned_map.py`, `analyze_local_chart.py`. Figures: `figs/greene_cont_symp_kick_hiddenK.png`,
+`figs/learned_{portraits,map}_cont_symp_kick_hiddenK.png`, `figs/local_chart.png`.
+
+**Golden residues.** K_n^θ is from a local log-linear fit of R_n^θ vs K_eff within ±0.02 of the crossing, with
+bootstrap errors:
+
+| m/n | true K_n | learned K_n^θ, kicks | without kicks (logistic) |
+|---|---|---|---|
+| 3/5 | 0.9779 | 0.9770 ± 0.0014 | 0.66 ± 0.54 |
+| 5/8 | 0.9690 | 0.9695 ± 0.0021 | 0.789 ± 0.029 |
+| 8/13 | 0.9726 | 0.9729 ± 0.0018 | 0.768 ± 0.035 |
+| 13/21 | 0.9712 | 0.9714 ± 0.0020 | 0.765 ± 0.035 |
+| 21/34 | 0.9718 | 0.9718 ± 0.0020 | 0.801 ± 0.035 |
+
+- **The learned thresholds reproduce the true ones to ~1e-3.** That includes the even/odd alternation of K_n
+  about K_c, which comes from the continued-fraction approximants. The logistic estimator gives 0.967–0.975
+  (biased ~0.003 low by context scatter).
+- **Learned and true residues agree** near K_c: median log(R^θ/R(K_eff)) = −0.006 … −0.028 for n = 5 … 34. The
+  IQR grows with n (0.09 → 0.96), as expected from the exponential sensitivity of R_n.
+- **In-context K is unbiased:** K_eff − K = 0.000 ± 0.002, against +0.04 ± 0.065 without kicks.
+
+**Global map.**
+- **Off-orbit error is flat:** |F_c − T_K| = 1.3–1.5e-3 at the true next state and ≤ 2.6e-3 at distance 2,
+  against 0.06–0.10 without kicks. The local chart is gone.
+- **Phase portraits match the true map** at K = 0.7, 0.97 and 1.4, including the rotational KAM curves at
+  K = 0.7 (absent without kicks) and the secondary island chains at K = 1.4.
+- **Lyapunov:** chaotic λ1 is on the diagonal. λ1+λ2 = O(1e-17).
+
+**Reading.** The hidden-K transformer can learn the standard map as a global, symplectic, parameterised map. It
+infers K from 64 points to ±0.002 and places the breakup of the golden torus at K_c^θ = 0.9718 ± 0.002. Two
+ingredients are needed:
+1. **Exact area preservation (architecture).** Without it, tori become attractors.
+2. **Interventional data that makes the state non-redundant with the history.** Without it, the model entangles
+   K inference with the trajectory and is only a local chart: K_c^θ ≈ 0.77.
+
+Plain next-step training gives neither, though its one-step MSE is just as good (2–10e-6). Greene's residues
+are a far more sensitive test of having learned the map than one-step loss, Lyapunov exponents or phase
+portraits.
+
 ## 2026-12-14 (night): K-given control. Contraction and "local chart" both come from in-context K inference
 
 Scripts `scripts/analyze_contraction.py` → `runs/contraction.json`, `figs/contraction_tracking.png`;
