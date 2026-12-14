@@ -2,6 +2,38 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14: Model C v2 ('circ' head): learned-map analysis
+
+Run `cont_circ_hiddenK`: same as v1 but with a circle-valued head. Wrapped MSE over the last 32 positions:
+4e-6 (rotational), 8e-6 (island), 3e-5 (chaotic), i.e. 100–200× below v1 (rms ≈ 0.002–0.006 rad/step
+once K is inferred).
+
+- **The artifact is gone.** log|det J| is now smooth: no spike curves.
+- **Still not area preserving, and still contracting.** ⟨|log|det J||⟩ is 0.08–0.15 for chaotic contexts at
+  K ≥ 0.9, and 0.47–0.68 for regular contexts at K ≤ 0.7. ⟨log|det J|⟩ < 0 everywhere. The defect sits in
+  smooth blobs away from the context's support. Closed loop: λ1+λ2 = −0.03 to −0.13.
+- **Attractors instead of tori.** Iterated, the map pulls everything onto a set near the context orbit. At
+  K = 0.97 (chaotic context) the attractor includes **small attracting closed curves around islands**. These
+  are invariant circles turned into limit cycles by weak dissipation, the textbook fate of KAM tori under a
+  dissipative perturbation.
+- **Lyapunov exponents are underestimated:** chaotic ICs give λ1 ≈ 0.13 vs true 0.26 at K = 1.4, and ≈ 0.01 vs
+  0.09 at K = 0.97. The learned dynamics is less chaotic than the truth: contraction damps the stretching.
+- **In-context K is better with chaotic contexts** (K_eff = 1.41, 1.25, 1.13 at K = 1.4, 1.2, 1.05; the
+  deviation from the K sin q form falls from 0.23 to 0.05 as K grows). It is still biased high at low K
+  (0.87 at 0.5), and island contexts are worse.
+- **Greene residues.** Low-period golden orbits (3/5, 5/8, 8/13) are now found near K_c and above,
+  e.g. 3/5 at K = 0.96: R = 0.209 vs true 0.228. Periods ≥ 13 are not found. K_c^θ is still not
+  measurable at this precision.
+
+**Reading.** The model is extremely accurate on the context's support and wrong (contracting) off it. That is
+what a map of the form F(z) ≈ Σ_i α_i(z) z_{i+1}, with α = attention to similar context points, would do:
+kernel regression on the context, i.e. context parroting. It is contractive toward the support by
+construction. **Next test:** compare against a pure kernel-regression parrot baseline, and measure Jacobians
+*along* the context orbit (on-support Lyapunov) rather than in closed loop.
+
+![portraits v2](../figs/learned_portraits_cont_circ_hiddenK.png)
+![learned map v2](../figs/learned_map_cont_circ_hiddenK.png)
+
 ## 2026-12-14: Model C v1 (continuous, hidden K, 'reg' head): learned-map analysis
 
 Run `cont_hiddenK`: 0.96M params, 10k steps, final wrapped MSE 0.0025/step (rms ≈ 0.05 rad).
