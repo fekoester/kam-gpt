@@ -1,0 +1,4 @@
+__pycache__/
+runs/*/ckpt.pt
+*.log
+data/*.npz

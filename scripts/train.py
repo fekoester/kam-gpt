@@ -1,0 +1,126 @@
+"""Train OrbitGPT on fresh standard-map orbits (infinite data), evaluate per-position cross-entropy
+split by ground-truth orbit class on a fixed labelled eval set.
+
+Usage: python scripts/train.py --name pilot --d 96 --layers 3 --steps 6000
+"""
+import sys, os, time, json, argparse
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import numpy as np
+import torch
+import torch.nn.functional as F
+from kamgpt.model import OrbitGPT
+from kamgpt.stdmap import orbits, TWO_PI
+from kamgpt.data import make_split, tokenize, bin_centres
+
+ap = argparse.ArgumentParser()
+ap.add_argument('--name', default='pilot')
+ap.add_argument('--nb', type=int, default=32)
+ap.add_argument('--d', type=int, default=96)
+ap.add_argument('--layers', type=int, default=3)
+ap.add_argument('--heads', type=int, default=4)
+ap.add_argument('--T', type=int, default=128)
+ap.add_argument('--bs', type=int, default=64)
+ap.add_argument('--steps', type=int, default=6000)
+ap.add_argument('--lr', type=float, default=2e-3)
+ap.add_argument('--Kmin', type=float, default=0.4)
+ap.add_argument('--Kmax', type=float, default=1.6)
+ap.add_argument('--hidden_K', action='store_true')
+ap.add_argument('--variant', default='token', choices=['token', 'cont'])
+ap.add_argument('--obs_noise', type=float, default=0.0, help='cont variant: Gaussian input noise')
+ap.add_argument('--eval_every', type=int, default=500)
+ap.add_argument('--threads', type=int, default=4)
+ap.add_argument('--seed', type=int, default=0)
+args = ap.parse_args()
+torch.set_num_threads(args.threads)
+torch.manual_seed(args.seed)
+root = os.path.join(os.path.dirname(__file__), '..')
+outdir = os.path.join(root, 'runs', args.name); os.makedirs(outdir, exist_ok=True)
+
+nb, T = args.nb, args.T
+rng = np.random.default_rng(args.seed)
+
+
+def wrap(x):
+    return (x + np.pi) % TWO_PI - np.pi
+
+
+def make_batch(q0, p0, K):
+    Z = orbits(q0, p0, K, T + 1)                       # (B, T+1, 2) lifted
+    if args.variant == 'cont':
+        Zt = np.mod(Z, TWO_PI)
+        zin = Zt[:, :-1] + args.obs_noise * rng.standard_normal(Zt[:, :-1].shape)
+        dz = wrap(Zt[:, 1:] - Zt[:, :-1])              # target increments, wrapped to (-pi, pi]
+        return (torch.tensor(zin, dtype=torch.float32), torch.tensor(dz, dtype=torch.float32),
+                torch.tensor(K, dtype=torch.float32))
+    tok = tokenize(Z, nb)                               # (B, T+1)
+    zin = bin_centres(tok[:, :-1], nb)                  # coarse-grained observations
+    return (torch.tensor(zin, dtype=torch.float32), torch.tensor(tok[:, 1:]),
+            torch.tensor(K, dtype=torch.float32))
+
+
+# fixed labelled eval set on a K grid
+ev_path = os.path.join(root, 'data', 'eval_grid.npz')
+K_eval = [0.5, 0.7, 0.9, 0.97, 1.05, 1.2, 1.4]
+if os.path.exists(ev_path):
+    ev = dict(np.load(ev_path))
+else:
+    ev = make_split(len(K_eval) * 600, seed=12345, K_values=K_eval)
+    np.savez(ev_path, **ev)
+ev_batch = make_batch(ev['q0'], ev['p0'], ev['K'])
+
+model = OrbitGPT(nb=nb, d=args.d, n_layer=args.layers, n_head=args.heads, T=T, use_K=not args.hidden_K,
+                 head='cat' if args.variant == 'token' else 'reg')
+print(f'params: {model.n_params()/1e6:.3f}M', flush=True)
+opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01, betas=(0.9, 0.95))
+sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=args.steps, pct_start=0.05)
+
+
+def lossfn(out, y, reduction='mean'):
+    """token: cross-entropy (nats); cont: squared error of the wrapped increment (sum over q, p)."""
+    if args.variant == 'token':
+        return F.cross_entropy(out.transpose(1, 2), y, reduction=reduction)
+    err = torch.remainder(out - y + np.pi, TWO_PI) - np.pi
+    se = (err ** 2).sum(-1)
+    return se.mean() if reduction == 'mean' else se
+
+
+@torch.no_grad()
+def evaluate():
+    model.eval()
+    z, y, K = ev_batch
+    ce = []
+    for s in range(0, len(y), 256):
+        lg = model(z[s:s + 256], K[s:s + 256])
+        ce.append(lossfn(lg, y[s:s + 256], reduction='none'))
+    ce = torch.cat(ce).numpy()  # (N, T) nats
+    model.train()
+    out = {'mean': float(ce.mean())}
+    for k, nm in enumerate(['rot', 'isl', 'chaos']):
+        sel = ev['kind'] == k
+        if sel.any():
+            out[nm + '_last32'] = float(ce[sel, -32:].mean())
+    return out, ce
+
+
+log = []
+t0 = time.time()
+for step in range(1, args.steps + 1):
+    q0 = rng.uniform(0, TWO_PI, args.bs); p0 = rng.uniform(0, TWO_PI, args.bs)
+    K = rng.uniform(args.Kmin, args.Kmax, args.bs)
+    z, y, Kt = make_batch(q0, p0, K)
+    loss = lossfn(model(z, Kt), y)
+    opt.zero_grad(set_to_none=True)
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    opt.step(); sched.step()
+    if step % 50 == 0:
+        print(f'step {step} loss {loss.item():.4f}  {(time.time()-t0)/step:.3f}s/step', flush=True)
+    if step % args.eval_every == 0 or step == args.steps:
+        ev_out, ce = evaluate()
+        ev_out['step'] = step; ev_out['time'] = time.time() - t0
+        log.append(ev_out); print('EVAL', json.dumps(ev_out), flush=True)
+        torch.save({'model': model.state_dict(), 'cfg': model.cfg, 'args': vars(args)},
+                   os.path.join(outdir, 'ckpt.pt'))
+        np.save(os.path.join(outdir, 'eval_ce.npy'), ce.astype(np.float32))
+        json.dump(log, open(os.path.join(outdir, 'log.json'), 'w'), indent=1)
+print('done', flush=True)
