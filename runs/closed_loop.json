@@ -1,0 +1,82 @@
+{
+ "rc_Kgiven": {
+  "0.7": {
+   "valid_steps_median": 81.0,
+   "lam_twin_chaos": 0.0537866094319535,
+   "lam_twin_regular": 0.009264309616037983,
+   "p_spread_ratio_regular": 1.0044824274063089
+  },
+  "0.97": {
+   "valid_steps_median": 59.5,
+   "lam_twin_chaos": 0.09233212502241431,
+   "lam_twin_regular": 0.009653113901799832,
+   "p_spread_ratio_regular": 1.0001952430549597
+  },
+  "1.4": {
+   "valid_steps_median": 18.0,
+   "lam_twin_chaos": 0.2819537675932615,
+   "lam_twin_regular": 0.008282597656715903,
+   "p_spread_ratio_regular": 1.0016067428313562
+  }
+ },
+ "cont_circ_Kgiven": {
+  "0.7": {
+   "valid_steps_median": 43.0,
+   "lam_twin_chaos": 0.09157334087311042,
+   "lam_twin_regular": 0.00835616169005875,
+   "p_spread_ratio_regular": 1.0121134920121655
+  },
+  "0.97": {
+   "valid_steps_median": 42.0,
+   "lam_twin_chaos": 0.046702207086664026,
+   "lam_twin_regular": 0.007893601225448056,
+   "p_spread_ratio_regular": 1.000511443377297
+  },
+  "1.4": {
+   "valid_steps_median": 16.0,
+   "lam_twin_chaos": 0.25243574732788915,
+   "lam_twin_regular": 0.006291816917721458,
+   "p_spread_ratio_regular": 0.9986414541078198
+  }
+ },
+ "cont_symp_hiddenK": {
+  "0.7": {
+   "valid_steps_median": 30.5,
+   "lam_twin_chaos": 0.06727680972911318,
+   "lam_twin_regular": 0.0060497916193198616,
+   "p_spread_ratio_regular": 1.0066105150580635
+  },
+  "0.97": {
+   "valid_steps_median": 31.0,
+   "lam_twin_chaos": 0.043589128346972525,
+   "lam_twin_regular": 0.00608921720998194,
+   "p_spread_ratio_regular": 1.000746980288092
+  },
+  "1.4": {
+   "valid_steps_median": 14.0,
+   "lam_twin_chaos": 0.337709376657781,
+   "lam_twin_regular": 0.007492933892249922,
+   "p_spread_ratio_regular": 0.9996628391514033
+  }
+ },
+ "cont_symp_kick_hiddenK": {
+  "0.7": {
+   "valid_steps_median": 23.5,
+   "lam_twin_chaos": 0.0822731241617182,
+   "lam_twin_regular": 0.010762718385515391,
+   "p_spread_ratio_regular": 1.0508969332971456
+  },
+  "0.97": {
+   "valid_steps_median": 35.0,
+   "lam_twin_chaos": 0.05842592657494785,
+   "lam_twin_regular": 0.008268259480903473,
+   "p_spread_ratio_regular": 0.999478465269461
+  },
+  "1.4": {
+   "valid_steps_median": 14.5,
+   "lam_twin_chaos": 0.28682403131754375,
+   "lam_twin_regular": 0.007975460387105834,
+   "p_spread_ratio_regular": 1.000811583590659
+  }
+ }
+}

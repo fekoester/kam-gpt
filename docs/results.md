@@ -2,6 +2,78 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): Reservoir-computer baseline. It learns the map in its state, not in its input-output function
+
+Parameter-aware echo-state network (Kong/Lai; Zhang et al., PRE 2021): `kamgpt/rc.py`, `scripts/train_rc.py`.
+- **Setup.** Inputs (cos q, sin q, cos p, sin p) plus a K bias channel, tanh reservoir, ridge readout to the next
+  state's circle components. Same orbit distribution and metric as the transformers. Grid search over spectral
+  radius, input scale, leak and K scale: best ρ = 0.3, σ_in = 1, leak 1, σ_K = 0.5, ridge 1e-12.
+- **Late-position MSE.** `rc_Kgiven` (N = 2000): 1.7e-7 / 1.6e-7 / 2.5e-7 (rot / isl / chaos), 4× better than the
+  K-given transformer. `rc_hiddenK` (no K channel, N = 2000): 6.4e-6 / 7.2e-6 / 1.8e-5.
+
+**1. The frozen-memory map is not the standard map.** Hold the reservoir state after the context fixed and
+vary the current input z (`RCMap`, the analogue of the transformer's free point):
+- **The kick is too weak.** K_eff = 0.25–0.72 for true K = 0.97–1.4.
+- **Strong contraction:** ⟨log|det J|⟩ = −0.35 to −0.67.
+- **No local accuracy away from z_L:** the error grows like ~0.3·r (0.8 at r ≈ 2).
+- **Under iteration it collapses** onto a 1D attractor (`figs/learned_portraits_rc_Kgiven.png`).
+- **No golden orbits:** Newton finds none, for K given or hidden.
+
+The readout leans mostly on reservoir memory; the instantaneous input carries only part of the dynamics.
+
+**2. The closed-loop dynamics are the standard map** (`kamgpt/rc_closed.py`, `scripts/analyze_greene_rc_closed.py`,
+`figs/greene_closed_rc_Kgiven.png`).
+- **Method.** The autonomous RC is a map on (r, z) ∈ R^2000 × T². Newton–Krylov (forward-mode JVPs + GMRES),
+  seeded by driving the reservoir with the context and then the true cycle, converges to |G| < 1e-10. Floquet
+  spectra by ARPACK.
+- **The two physical multipliers are area-preserving to ~1%:** det = 0.98–1.01. The reservoir multipliers are
+  1e-2 to 1e-7 of the physical ones.
+- **Greene thresholds** (K is fed in, so no K-inference scatter):
+
+  | m/n | true K_n | closed-loop RC K_n^θ |
+  |---|---|---|
+  | 3/5 | 0.9779 | 0.9808 |
+  | 5/8 | 0.9690 | 0.9769 |
+  | 8/13 | 0.9726 | 0.9797 |
+  | 13/21 | 0.9712 | 0.9798 |
+  | 21/34 | 0.9718 | 0.9801 |
+
+  Bootstrap errors are ≤ 1e-4.
+- **So K_c^θ(RC) ≈ 0.980 vs 0.9716.** The golden torus survives ~1% too long, and the learned residues sit below
+  the true ones by a factor that grows with n: median log ratio −0.02, −0.07, −0.09, −0.18, −0.33. The bias is
+  toward regularity, the opposite sign to the plain transformer (0.77). The alternation of K_n is not resolved.
+
+**3. Closed-loop statistics do not discriminate models** (`scripts/analyze_closed_loop.py`, `figs/closed_loop.png`).
+- **Setup.** 24 contexts per K, 600 generated steps. Valid steps = median steps until the error exceeds 0.1.
+  λ_twin = divergence rate of twin generations. Spread ratio = generated / true p-range on regular orbits.
+
+  | run | K | valid steps | λ_twin chaos | λ_twin regular | p-spread ratio (regular) |
+  |---|---|---|---|---|---|
+| rc_Kgiven | 0.7 | 81 | 0.054 | 0.0093 | 1.004 |
+| rc_Kgiven | 0.97 | 60 | 0.092 | 0.0097 | 1.000 |
+| rc_Kgiven | 1.4 | 18 | 0.282 | 0.0083 | 1.002 |
+| cont_circ_Kgiven | 0.7 | 43 | 0.092 | 0.0084 | 1.012 |
+| cont_circ_Kgiven | 0.97 | 42 | 0.047 | 0.0079 | 1.001 |
+| cont_circ_Kgiven | 1.4 | 16 | 0.252 | 0.0063 | 0.999 |
+| cont_symp_hiddenK | 0.7 | 30 | 0.067 | 0.0060 | 1.007 |
+| cont_symp_hiddenK | 0.97 | 31 | 0.044 | 0.0061 | 1.001 |
+| cont_symp_hiddenK | 1.4 | 14 | 0.338 | 0.0075 | 1.000 |
+| cont_symp_kick_hiddenK | 0.7 | 24 | 0.082 | 0.0108 | 1.051 |
+| cont_symp_kick_hiddenK | 0.97 | 35 | 0.058 | 0.0083 | 0.999 |
+| cont_symp_kick_hiddenK | 1.4 | 14 | 0.287 | 0.0080 | 1.001 |
+
+- **Every model reproduces the true chaotic λ1** (0.08–0.10 at 0.97, 0.26 at 1.4) to within the twin-estimate
+  noise, and keeps regular orbits in their band. This includes `cont_symp_hiddenK`, whose frozen map has
+  K_c^θ ≈ 0.77. In closed loop a model only queries near its own trajectory, where even a local chart is accurate.
+- **Climate, valid time and Lyapunov exponents** (the standard metrics in the RC literature) are therefore blind
+  to whether a global map was learned. Greene residues are not.
+
+**Methodological note (closed-loop transformers, not pursued).** The autoregressive transformer is a delay map on
+(T²)^W. For hidden-K models its Floquet spectrum has a third multiplier ≈ 0.999: a neutral direction, the
+inferred K, which is conserved along a cycle. Closed-loop periodic orbits therefore come in one-parameter
+families, and residues must be compared at the cycle's own inferred K. Too slow on the shared CPU tonight
+(~1.3 s per step Jacobian under load).
+
 ## 2026-12-14 (night): Interventional training recovers K_c. Learned K_c^θ = 0.9718 ± 0.002 vs 0.97164
 
 Run `cont_symp_kick_hiddenK`: the symp head with K hidden, trained with state kicks. With probability 0.1 per
