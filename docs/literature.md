@@ -5,6 +5,11 @@ returned by search; anything else is flagged. Re-verify before citing.
 
 **Bottom line:** no prior work trains a transformer on the standard map (or any mixed phase space with
 KAM tori) and reverse-engineers it. Nearby work covers pieces, mostly for dissipative systems.
+**Update (second pass):** parameter-aware reservoir computing (Ott, Lai and Wang groups, #16–#20) already
+learns parameterised chaotic and Hamiltonian maps and extrapolates across bifurcations. #16 does it on the
+standard map itself, with visual KAM diagrams. What remains open is quantitative: whether the learned map
+preserves the structure that defines KAM (area preservation, periodic orbits and residues, K_c of the last
+torus), and the off-trajectory accuracy of maps learned from orbits.
 
 ## Closest prior work
 
@@ -25,6 +30,11 @@ KAM tori) and reverse-engineers it. Nearby work covers pieces, mostly for dissip
 | 13 | Chernyshov, Satanin, Shchur, arXiv:2509.11593 | verified | ResNet on Lyapunov maps recovers K_c of the standard map. |
 | 14 | Burby, Tang, Maulik, HénonNets, arXiv:2007.04496, *PPCF* 63, 024001 (2020) | verified | Symplectic-by-construction neural Poincaré maps. Control model for symplecticity. |
 | 15 | Mikhaeil, Monfared, Durstewitz, arXiv:2110.07238 (NeurIPS 2022); Eisenmann et al. SCYFI, arXiv:2310.17561 (NeurIPS 2023); Hess et al., arXiv:2306.04406 (ICML 2023) | verified | Lyapunov spectra and k-cycles of trained RNNs. Precedent for experiments 2–3 (RNNs only). |
+| 16 | Zhang, Fan, Wang, Wang, *Learning Hamiltonian dynamics by reservoir computer*, arXiv:2104.14474, *PRE* 104, 024205 (2021) | verified (full text) | **Closest precedent, missed in the first pass.** Parameter-aware reservoir computer (β as bias input) trained on 6–8 standard-map orbits at K = 0.5 and 1 (and the double pendulum) reconstructs the "KAM dynamics diagram" for unseen initial conditions/parameters. Evaluation is visual or climate-based. No K scan or K_c, no periodic orbits or residues, no symplecticity test, no off-trajectory accuracy. |
+| 17 | Patel & Ott, *Using ML to anticipate tipping points and extrapolate to post-tipping dynamics of non-stationary dynamical systems*, arXiv:2207.00521, *Chaos* 33, 023143 (2023) | verified (abstract) | Ott group: parameter-aware ML extrapolates across a bifurcation. Fails when "too much" extrapolation is needed; hybrid with an approximate model helps. Dissipative systems. |
+| 18 | Kong, Fan, Grebogi, Lai, *Machine learning prediction of critical transition and system collapse*, arXiv:2012.01545, *PRR* 3, 013090 (2021) | verified (search) | Lai group: parameter-aware reservoir computing trained pre-transition predicts the critical point and post-transition dynamics (crises in dissipative systems). Origin of the "parameter channel" idea. |
+| 19 | Kawano, Soroka, Stephens, *Optimizing reservoir computing for reconstructing ergodic properties*, arXiv:2605.01439 (2026) | verified (abstract, partial text) | Single-trajectory RC on the standard map at K = 1 reproduces λ1 = −λ2 and invariant marginals. No parameter dependence, no KAM structure. |
+| 20 | Pathak, Hunt, Girvan, Lu, Ott, *PRL* 120, 024102 (2018); Lu, Hunt, Ott, *Chaos* 28, 061104 (2018) | known, not re-verified | Foundational reservoir-computing results: model-free forecasting and attractor "climate" reconstruction. |
 
 Also: Liu & Tegmark AI Poincaré, *PRL* 126, 180604 (2021); AI Poincaré 2.0 arXiv:2203.12610;
 Song et al. arXiv:2508.12448 (energy decodable in LLM residual streams); Celletti et al. *Sci. Rep.* 2022;
