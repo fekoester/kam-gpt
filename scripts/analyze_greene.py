@@ -8,9 +8,9 @@ Because the model infers K from the context, F_c implements K_eff(c) != K. We th
 residue both against the true context K and against K_eff(c), and compare with the true residue
 R_n(K_eff): the difference isolates the error of the learned dynamics from the error of K inference.
 
-K_n^theta := where log R_n^theta crosses log(1/4) (local linear fit), K_c^theta := its n -> inf limit.
+K_n^theta := 50% point of a logistic fit of the indicator [R_n^theta < 1/4] vs K_eff over contexts.
 
-Usage: THREADS=2 python scripts/analyze_greene.py runs/cont_symp_hiddenK [n_ctx]
+Usage: THREADS=2 [GREENE_KS=lo,hi,step] [GREENE_APPEND=1] python scripts/analyze_greene.py runs/<run> [n_ctx]
 """
 import sys, os, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
@@ -83,10 +83,18 @@ def winding(lm, z, n):
     return float((w[0, 0] - z[0]) / TWO_PI)
 
 
-Ks = np.round(np.arange(0.86, 1.10 + 1e-9, 0.02), 3)
+Ks = np.round(np.arange(*map(float, os.environ.get('GREENE_KS', '0.50,1.10,0.05').split(','))) , 3)
+Ks = np.round(np.append(Ks, float(os.environ.get('GREENE_KS', '0.50,1.10,0.05').split(',')[1])), 3)
+Ks = np.unique(Ks)
 rows = []
+jpath = os.path.join(run, 'greene.json')
+if os.environ.get('GREENE_APPEND') and os.path.exists(jpath):   # reuse K values already computed
+    rows = json.load(open(jpath))['rows']
+done_K = {round(r['K'], 3) for r in rows}
 model = load()
 for K in Ks:
+    if round(float(K), 3) in done_K:
+        continue
     for ci, c in enumerate(chaotic_contexts(K, n_ctx, seed=int(K * 1000))):
         lm = LearnedMap(model, c)
         Ke = K_eff(lm)
@@ -125,40 +133,45 @@ for K in Ks:
               f'  {time.time() - t0:.0f}s', flush=True)
 
 
-def crossing(x, R, target=0.25, lo=0.02, hi=3.0):
-    """K where log R crosses log target: local weighted linear fit of log R vs x."""
-    x, R = np.asarray(x), np.asarray(R)
-    s = (R > lo) & (R < hi) & np.isfinite(R)
-    if s.sum() < 3:
-        return np.nan, np.nan
-    A = np.stack([x[s], np.ones(s.sum())], 1)
-    coef, res, *_ = np.linalg.lstsq(A, np.log(R[s]), rcond=None)
-    if coef[0] <= 0:
-        return np.nan, np.nan
-    Kx = (np.log(target) - coef[1]) / coef[0]
-    # bootstrap error
+from scipy.optimize import minimize
+
+
+def logistic_Kc(x, y, n_boot=200):
+    """MLE of P(R_n < 1/4 | K) = 1 / (1 + exp((K - Kc) / w)); returns Kc, w, bootstrap std of Kc."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+
+    def nll(th, x, y):
+        Kc, lw = th
+        z = np.clip((x - Kc) / np.exp(lw), -50, 50)
+        pr = np.clip(1 / (1 + np.exp(z)), 1e-9, 1 - 1e-9)
+        return -(y * np.log(pr) + (1 - y) * np.log(1 - pr)).sum()
+
+    if y.min() == y.max():
+        return np.nan, np.nan, np.nan
+    fit = lambda xx, yy: minimize(nll, [np.median(xx), np.log(0.05)], args=(xx, yy), method='Nelder-Mead').x
+    th = fit(x, y)
     rng = np.random.default_rng(0); bs = []
-    idx = np.where(s)[0]
-    for _ in range(200):
-        j = rng.choice(idx, len(idx))
-        if len(np.unique(x[j])) < 2:
-            continue
-        cb = np.linalg.lstsq(np.stack([x[j], np.ones(len(j))], 1), np.log(R[j]), rcond=None)[0]
-        if cb[0] > 0:
-            bs.append((np.log(target) - cb[1]) / cb[0])
-    return float(Kx), float(np.std(bs)) if bs else np.nan
+    for _ in range(n_boot):
+        j = rng.integers(0, len(x), len(x))
+        if y[j].min() != y[j].max():
+            bs.append(fit(x[j], y[j])[0])
+    return float(th[0]), float(np.exp(th[1])), float(np.std(bs))
 
 
 summary = []
 for (m, n, q0, Kn) in fams:
     rr = [r for r in rows if r['n'] == n and r['ok_rot'] and r['kind'] == 'ell']
-    Kx_K, eK = crossing([r['K'] for r in rr], [r['R_learned'] for r in rr])
-    Kx_E, eE = crossing([r['K_eff'] for r in rr], [r['R_learned'] for r in rr])
+    xe = np.array([r['K_eff'] for r in rr]); xk = np.array([r['K'] for r in rr])
+    y = np.array([r['R_learned'] < 0.25 for r in rr], float)
+    Kc_e, w_e, e_e = logistic_Kc(xe, y)
+    Kc_k, w_k, e_k = logistic_Kc(xk, y)
     lr = np.array([np.log(r['R_learned'] / r['R_true_Keff']) for r in rr
                    if r['R_learned'] > 0 and r['R_true_Keff'] > 0])
-    summary.append(dict(m=m, n=n, K_n_true=Kn, K_n_theta_vsK=Kx_K, err_vsK=eK, K_n_theta_vsKeff=Kx_E,
-                        err_vsKeff=eE, n_ok=len(rr), n_tot=sum(r['n'] == n and r['kind'] == 'ell' for r in rows),
+    summary.append(dict(m=m, n=n, K_n_true=Kn, K_n_theta_vsKeff=Kc_e, width_vsKeff=w_e, err_vsKeff=e_e,
+                        K_n_theta_vsK=Kc_k, width_vsK=w_k, err_vsK=e_k,
+                        n_ok=len(rr), n_tot=sum(r['n'] == n and r['kind'] == 'ell' for r in rows),
                         log_ratio_mean=float(lr.mean()) if len(lr) else np.nan,
+                        log_ratio_median=float(np.median(lr)) if len(lr) else np.nan,
                         log_ratio_std=float(lr.std()) if len(lr) else np.nan))
     print(summary[-1], flush=True)
 
@@ -169,7 +182,7 @@ json.dump(dict(rows=rows, summary=summary, greene_true=[list(map(float, g)) for 
 cols = plt.cm.viridis(np.linspace(0, 0.9, len(fams)))
 fig, ax = plt.subplots(1, 3, figsize=(18, 5.2))
 for (m, n, q0, Kn), col in zip(fams, cols):
-    s = (Kfine > 0.8) & (Kfine < 1.12)
+    s = (Kfine > 0.45) & (Kfine < 1.2)
     ax[0].semilogy(Kfine[s], np.abs(Rtrue[n][s]), color=col, lw=1)
     rr = [r for r in rows if r['n'] == n and r['ok_rot'] and r['kind'] == 'ell']
     ax[0].semilogy([r['K_eff'] for r in rr], np.abs([r['R_learned'] for r in rr]), 'o', ms=3.5, color=col,
@@ -185,15 +198,20 @@ lim = [1e-3, 1e2]
 ax[1].plot(lim, lim, 'k-', lw=0.8); ax[1].set_xlim(lim); ax[1].set_ylim(lim)
 ax[1].set_xlabel('true residue R_n(K_eff)'); ax[1].set_ylabel('learned residue R_n^θ')
 ax[1].set_title('residue error after correcting for K inference')
-nn = np.array([d['n'] for d in summary])
-ax[2].plot(nn, [d['K_n_true'] for d in summary], 'k-o', ms=4, label='true K_n')
-ax[2].errorbar(nn, [d['K_n_theta_vsKeff'] for d in summary], [d['err_vsKeff'] for d in summary], fmt='s',
-               color='C1', capsize=3, label='learned K_n^θ (vs K_eff)')
-ax[2].errorbar(nn * 1.04, [d['K_n_theta_vsK'] for d in summary], [d['err_vsK'] for d in summary], fmt='^',
-               color='C0', capsize=3, label='learned K_n^θ (vs context K)')
-ax[2].axhline(K_C, color='r', ls='--', lw=0.8, label='K_c')
-ax[2].set_xscale('log'); ax[2].set_xlabel('period n'); ax[2].set_ylabel('K where R_n = 1/4')
-ax[2].set_title('Greene critical K: true vs learned'); ax[2].legend(fontsize=8)
+bins = np.arange(0.45, 1.20, 0.05)
+for (m, n, q0, Kn), col, d in zip(fams, cols, summary):
+    rr = [r for r in rows if r['n'] == n and r['ok_rot'] and r['kind'] == 'ell']
+    xe = np.array([r['K_eff'] for r in rr]); y = np.array([r['R_learned'] < 0.25 for r in rr], float)
+    ib = np.digitize(xe, bins); bc, fr = [], []
+    for b in np.unique(ib):
+        if (ib == b).sum() >= 3:
+            bc.append(xe[ib == b].mean()); fr.append(y[ib == b].mean())
+    ax[2].plot(bc, fr, 'o-', color=col, ms=4, lw=1, label=f'{m}/{n}: K_n^θ = {d["K_n_theta_vsKeff"]:.3f}')
+    ax[2].axvline(Kn, color=col, ls=':', lw=0.8)
+ax[2].axvline(K_C, color='r', ls='--', lw=0.8, label=f'true K_c = {K_C:.4f}')
+ax[2].set_xlabel('K_eff of the learned map'); ax[2].set_ylabel('fraction of contexts with R_n^θ < 1/4')
+ax[2].set_title('Greene: learned torus survives (dotted: true K_n)'); ax[2].legend(fontsize=7)
+ax[0].set_xlim(0.45, 1.2)
 fig.suptitle(f'{name}: Greene residue criterion on the learned map', y=1.0)
 fig.tight_layout()
 fig.savefig(os.path.join(root, 'figs', f'greene_{name}.png'), dpi=130, bbox_inches='tight')
