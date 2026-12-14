@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 # large / regenerable artifacts
 runs/*/ckpt.pt
+runs/*/ckpt_step*.pt
 runs/*/*.npy
 data/*.npz
 data/*.npy

@@ -26,10 +26,11 @@ ap.add_argument('--Kmin', type=float, default=0.4)
 ap.add_argument('--Kmax', type=float, default=1.6)
 ap.add_argument('--hidden_K', action='store_true')
 ap.add_argument('--variant', default='token', choices=['token', 'cont'])
-ap.add_argument('--head', default='circ', choices=['reg', 'circ'], help='cont variant output head')
+ap.add_argument('--head', default='circ', choices=['reg', 'circ', 'symp'], help='cont variant output head')
 ap.add_argument('--obs_noise', type=float, default=0.0, help='cont variant: Gaussian input noise')
 ap.add_argument('--eval_every', type=int, default=500)
 ap.add_argument('--threads', type=int, default=4)
+ap.add_argument('--save_every', type=int, default=0, help='also keep ckpt_step{N}.pt every N steps')
 ap.add_argument('--seed', type=int, default=0)
 ap.add_argument('--resume', action='store_true', help='continue from runs/<name>/ckpt.pt (model, optimizer, schedule, rng)')
 args = ap.parse_args()
@@ -143,6 +144,9 @@ for step in range(start, args.steps + 1):
         torch.save({'model': model.state_dict(), 'cfg': model.cfg, 'args': vars(args),
                     'opt': opt.state_dict(), 'sched': sched.state_dict(), 'step': step,
                     'rng': rng.bit_generator.state, 'torch_rng': torch.get_rng_state()}, ckpt_path)
+    if args.save_every and step % args.save_every == 0:
+        torch.save({'model': model.state_dict(), 'cfg': model.cfg, 'step': step},
+                   os.path.join(outdir, f'ckpt_step{step}.pt'))
         np.save(os.path.join(outdir, 'eval_ce.npy'), ce.astype(np.float32))
         json.dump(log, open(os.path.join(outdir, 'log.json'), 'w'), indent=1)
 print('done', flush=True)

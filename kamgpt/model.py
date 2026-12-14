@@ -57,8 +57,16 @@ class OrbitGPT(nn.Module):
         #        on the torus (dq = p' winds once as p goes round), so 'reg' must contain a jump; avoid.
         # 'circ': 4 outputs read as two points on S^1, next angles = atan2; the forward pass returns the
         #        wrapped increment so that F(z) = z + forward(z) still holds, and F is smooth on the torus.
-        n_out = {'cat': nb * nb, 'reg': 2, 'circ': 4}[head]
+        # 'symp': exactly area-preserving control. The head outputs Fourier coefficients of n_shear pairs of
+        #        shears  p <- p + f_j(q),  q <- q + p + g_j(p)  (each det J = 1). Coefficients at position t
+        #        come from the residual stream at t-1 (a learned vector at t = 0), so they depend on the
+        #        context only, never on z_t: for a fixed context z_t -> z_{t+1} is exactly symplectic.
+        self.n_shear, self.n_mode = 2, 6
+        n_out = {'cat': nb * nb, 'reg': 2, 'circ': 4, 'symp': self.n_shear * 2 * 2 * self.n_mode}[head]
         self.head = nn.Linear(d, n_out)
+        if head == 'symp':
+            nn.init.zeros_(self.head.weight); nn.init.zeros_(self.head.bias)  # start at the integrable twist map
+            self.coef0 = nn.Parameter(torch.zeros(n_out))
 
     def embed(self, z, K=None):
         x = self.inp(fourier_features(z, self.n_freq)) + self.pos[: z.shape[1]]
@@ -73,10 +81,26 @@ class OrbitGPT(nn.Module):
             x = blk(x)
             resid.append(x)
         out = self.head(self.lnf(x))
+        if self.head_type == 'symp':
+            c = torch.cat([self.coef0.expand(out.shape[0], 1, -1), out[:, :-1]], 1)  # shift: coefs from t-1
+            out = self._shears(z, c.view(*c.shape[:2], self.n_shear, 2, 2, self.n_mode))
         if self.head_type == 'circ':
             ang = torch.stack([torch.atan2(out[..., 1], out[..., 0]), torch.atan2(out[..., 3], out[..., 2])], -1)
             out = torch.remainder(ang - z + math.pi, 2 * math.pi) - math.pi
         return (out, resid) if return_resid else out
+
+    def _shears(self, z, c):
+        """Apply the shear composition with coefficients c[..., j, (f|g), (cos|sin), mode]; return the wrapped increment."""
+        k = torch.arange(1, self.n_mode + 1, device=z.device, dtype=z.dtype)
+        q, p = z[..., 0], z[..., 1]
+        for j in range(self.n_shear):
+            a = q[..., None] * k
+            p = p + (c[..., j, 0, 0, :] * torch.cos(a) + c[..., j, 0, 1, :] * torch.sin(a)).sum(-1)
+            b = p[..., None] * k
+            q = q + p + (c[..., j, 1, 0, :] * torch.cos(b) + c[..., j, 1, 1, :] * torch.sin(b)).sum(-1)
+            if j < self.n_shear - 1:
+                q = q - p  # only the last drift carries the twist q <- q + p; earlier drifts are pure g_j(p)
+        return torch.remainder(torch.stack([q, p], -1) - z + math.pi, 2 * math.pi) - math.pi
 
     def next_state(self, z, K=None):
         """Regression/circle heads: predicted z_{t+1} (lifted, so that q advances by dq) at every position."""
