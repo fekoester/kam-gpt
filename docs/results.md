@@ -2,6 +2,47 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14: Mechanism tests on model C v2: parroting rejected; accurate dynamics, systematic area contraction
+
+`scripts/analyze_mechanism.py` → `runs/cont_circ_hiddenK/mechanism.json`, figures `figs/mech_*`.
+
+**Test 1: copy-from-context baseline (kernel regression of the context's own increments, τ by leave-one-out).**
+- **The parroting hypothesis is rejected.** The transformer's map is about 10× closer to the true map than to the
+  parrot at every distance from the context's support. Median one-step discrepancy, near → far:
+  - transformer vs true: 0.004 → 0.33 (K = 1.4);
+  - transformer vs parrot: 0.17 → 2.6;
+  - parrot vs true: same as transformer vs parrot.
+
+  The model learned a *global* map (K inferred from context, then applied everywhere) whose error grows
+  smoothly away from the support.
+- **The parrot is not contracting** (closed-loop λ1+λ2 = −0.005, +0.17, +0.03 at K = 0.7, 0.97, 1.4); the
+  transformer is (−0.10, −0.20, −0.04). Their log|det J| fields are uncorrelated (|r| < 0.1). The
+  transformer's dissipation does not come from copying.
+- **Attention does not target phase-space neighbours.** The mass on the 5 nearest context points (or their
+  successors) is 0.05–0.16 per head, against a chance level of 0.078. No induction-style nearest-neighbour heads.
+
+**Test 2: Jacobians along true orbits** (history = true orbit, J_t = ∂F_t/∂z_t, t = 32..126):
+- **The local dynamics are right.** Relative Jacobian error is 1.5–2% on chaotic orbits and 5–15% on regular
+  ones. On-support λ1 tracks the true finite-segment λ1: 0.082/0.082, 0.103/0.126, 0.194/0.205, 0.196/0.204 at
+  K = 0.7, 0.97, 1.2, 1.4.
+- **There is systematic contraction even on the support:** ⟨log|det J_t|⟩ = −0.02 to −0.05 per step on chaotic
+  orbits and −0.05 to −0.11 on regular ones. It is always negative, never mixed in sign. On regular orbits this
+  cancels the finite-time shear growth: λ1 ≈ 0 vs true 0.02–0.04.
+- **The model is not Markov.** Σ_{s<t}‖∂F_t/∂z_s‖ / ‖∂F_t/∂z_t‖ falls from 1.07 (t = 1) to 0.15 (t = 127)
+  but stays well above 0 (the true map is Markov).
+
+**Reading.** The model learns the dynamics (global map, correct local Jacobians and Lyapunov exponents on
+chaotic orbits) but not the conservation law. Its area defect is small per step but has one sign, so it is
+dissipative. Under iteration that turns KAM tori into attracting circles and the chaotic sea into a strange
+attractor, which is the closed-loop picture. Open: where does the one-signed contraction come from?
+Candidates are MSE regression toward the mean under residual uncertainty, spectral bias, and the history channel.
+**Controls to run:** a symplectic-by-construction head (generating function / HénonNet) as a positive control;
+log|det J| vs context length and over training.
+
+![parrot](../figs/mech_parrot_cont_circ_hiddenK.png)
+![on-support](../figs/mech_onsupport_cont_circ_hiddenK.png)
+![attention](../figs/mech_attention_cont_circ_hiddenK.png)
+
 ## 2026-12-14: Model C v2 ('circ' head): learned-map analysis
 
 Run `cont_circ_hiddenK`: same as v1 but with a circle-valued head. Wrapped MSE over the last 32 positions:
@@ -25,7 +66,7 @@ once K is inferred).
   e.g. 3/5 at K = 0.96: R = 0.209 vs true 0.228. Periods ≥ 13 are not found. K_c^θ is still not
   measurable at this precision.
 
-**Reading.** The model is extremely accurate on the context's support and wrong (contracting) off it. That is
+**Reading (superseded by the mechanism tests above: parroting was rejected).** The model is extremely accurate on the context's support and wrong (contracting) off it. That is
 what a map of the form F(z) ≈ Σ_i α_i(z) z_{i+1}, with α = attention to similar context points, would do:
 kernel regression on the context, i.e. context parroting. It is contractive toward the support by
 construction. **Next test:** compare against a pure kernel-regression parrot baseline, and measure Jacobians
