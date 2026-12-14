@@ -19,21 +19,17 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from kamgpt.model import OrbitGPT
 from kamgpt.learned_map import LearnedMap
+from kamgpt.maps import map_factory
 from kamgpt.stdmap import orbits, label_orbits, TWO_PI, K_C
 from kamgpt.upo import continue_orbit, fibonacci_approximants
 
 torch.set_num_threads(int(os.environ.get('THREADS', 4)))
 run = sys.argv[1]; name = os.path.basename(run.rstrip('/'))
 root = os.path.join(os.path.dirname(__file__), '..')
-ck = torch.load(os.path.join(run, 'ckpt.pt'), weights_only=False)
-cfg = ck['cfg']
+make_map, use_K, desc = map_factory(run)
 L = 64
 rng = np.random.default_rng(0)
 out = {}
-
-
-def load():
-    m = OrbitGPT(**cfg); m.load_state_dict(ck['model']); return m
 
 
 def context(K, kind, n_try=4000):
@@ -69,7 +65,7 @@ for K in Kgrid:
         c = context(K, kind)
         if c is None:
             continue
-        lm = LearnedMap(load(), c)
+        lm = make_map(c, K)
         Ke, res = K_eff(lm)
         ld = lm.logdet_field(48)
         rows.append(dict(K=K, kind=kind, K_eff=Ke, resid=res, logdet_mean=float(ld.mean()),
@@ -84,7 +80,7 @@ port = {}
 lyap = []
 for K in (0.7, 0.97, 1.4):
     c = context(K, 2) if context(K, 2) is not None else context(K, 1)
-    lm = LearnedMap(load(), c)
+    lm = make_map(c, K)
     n_ic = 120
     z0 = np.stack([rng.uniform(0, TWO_PI, n_ic), rng.uniform(0, TWO_PI, n_ic)], 1)
     lam, traj = lm.lyapunov(torch.tensor(z0), n_steps=400, n_transient=0)
@@ -103,7 +99,7 @@ fams = fibonacci_approximants(7)[2:]  # 3/5 ... 13/21
 res_rows = []
 for K in Kres:
     c = context(K, 2) if context(K, 2) is not None else context(K, 1)
-    lm = LearnedMap(load(), c)
+    lm = make_map(c, K)
     for (m, n) in fams:
         P, R, E = continue_orbit(np.pi, m, n, np.array([K]))
         if not np.isfinite(P[0]):

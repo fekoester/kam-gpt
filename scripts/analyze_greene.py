@@ -5,7 +5,8 @@ map F_c. For every golden approximant m/n we Newton-solve F_c^n(z) = z + (2 pi m
 true symmetric orbit at K, check the rotation number, and record the residue R = (2 - Tr M)/4.
 
 Because the model infers K from the context, F_c implements K_eff(c) != K. We therefore report the
-residue both against the true context K and against K_eff(c), and compare with the true residue
+residue both against the true context K and against K_eff(c). For non-symplectic maps R_learned is the
+symmetric residue (2 sqrt(det M) - tr M)/4, which removes uniform contraction (R_raw keeps (2 - tr M)/4),, and compare with the true residue
 R_n(K_eff): the difference isolates the error of the learned dynamics from the error of K inference.
 
 K_n^theta := 50% point of a logistic fit of the indicator [R_n^theta < 1/4] vs K_eff over contexts.
@@ -21,6 +22,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from kamgpt.model import OrbitGPT
 from kamgpt.learned_map import LearnedMap
+from kamgpt.maps import map_factory
 from kamgpt.stdmap import orbits, label_orbits, TWO_PI, K_C
 from kamgpt.upo import continue_orbit, greene_Kc
 
@@ -28,16 +30,7 @@ torch.set_num_threads(int(os.environ.get('THREADS', 4)))
 run = sys.argv[1]; name = os.path.basename(run.rstrip('/'))
 n_ctx = int(sys.argv[2]) if len(sys.argv) > 2 else 3
 root = os.path.join(os.path.dirname(__file__), '..')
-if os.path.exists(os.path.join(run, 'rc.npz')):          # reservoir computer run
-    from kamgpt.rc import Reservoir, RCMap
-    rc = Reservoir.from_state(dict(np.load(os.path.join(run, 'rc.npz'), allow_pickle=True)))
-    use_K = rc.use_K
-    make_map = lambda c, K: RCMap(rc, c, K if use_K else None)
-else:                                                     # transformer run
-    ck = torch.load(os.path.join(run, 'ckpt.pt'), weights_only=False)
-    cfg = ck['cfg']; use_K = cfg['use_K']
-    _model = OrbitGPT(**cfg); _model.load_state_dict(ck['model'])
-    make_map = lambda c, K: LearnedMap(_model, c, K if use_K else None)
+make_map, use_K, desc = map_factory(run)
 L = 64
 t0 = time.time()
 
@@ -117,17 +110,20 @@ for K in Ks:
                 # increments are wrapped to [-pi, pi), so the lifted winding of an m/n orbit is m mod n
                 wn = winding(lm, z, n)
                 if abs(wn - round(wn)) < 1e-3 and (round(wn) - m) % n == 0:
-                    sols.append((float(Rl), z, np.linalg.det(M), zs))
+                    # symmetric residue: removes uniform contraction of a non-symplectic map,
+                    # R_sym = (2 sqrt(det M) - tr M)/4 = R + (sqrt(det M) - 1)/2  (= R when det M = 1)
+                    dM = float(np.linalg.det(M))
+                    sols.append((float(Rl) + (np.sqrt(abs(dM)) - 1) / 2, z, dM, zs, float(Rl)))
             ell = [x for x in sols if x[0] > 0]; hyp = [x for x in sols if x[0] < 0]
             for kind, lst in (('ell', ell), ('hyp', hyp)):
                 if not lst:
                     rows.append(dict(K=float(K), ctx=ci, K_eff=Ke, m=m, n=n, kind=kind, ok_rot=False,
                                      R_learned=np.nan, R_true_K=R_true(n, K), R_true_Keff=R_true(n, Ke)))
                     continue
-                Rl, z, dM, zs = lst[0]
+                Rs_, z, dM, zs, Rl = lst[0]
                 # the n points of one orbit all give the same residue: report the spread as a check
                 rows.append(dict(K=float(K), ctx=ci, K_eff=Ke, m=m, n=n, kind=kind, ok_rot=True,
-                                 R_learned=float(Rl), R_spread=float(np.ptp([x[0] for x in lst])),
+                                 R_learned=float(Rs_), R_raw=float(Rl), R_spread=float(np.ptp([x[0] for x in lst])),
                                  n_found=len(lst), detM=float(dM), R_true_K=R_true(n, K),
                                  R_true_Keff=R_true(n, Ke),
                                  dz=float(np.linalg.norm((z - zs + np.pi) % TWO_PI - np.pi))))
