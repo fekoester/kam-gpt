@@ -2,6 +2,34 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14: Model C v1 (continuous, hidden K, 'reg' head): learned-map analysis
+
+Run `cont_hiddenK`: 0.96M params, 10k steps, final wrapped MSE 0.0025/step (rms ≈ 0.05 rad).
+Context = first 64 points of a true orbit at K; free point at position 64 (`scripts/analyze_learned_map.py`).
+
+- **Not area preserving, and contracting overall.** ⟨log|det J|⟩ over the torus is −0.01 to −0.12, and
+  ⟨|log|det J||⟩ is 0.22–0.50. Closed-loop λ1+λ2 is −0.02 to −0.08. Iterated, the learned map collapses
+  all initial conditions onto an attractor close to the context orbit's own invariant set. At K = 0.7, with a
+  separatrix-layer context, everything is pulled onto the separatrix layer. KAM tori do not survive. This is
+  the "context parroting" / in-context invariant-set mechanism (Zhang & Gilpin; Bao, Lai & Gilpin)
+  appearing as a dissipative learned map.
+- **Lyapunov.** On chaotic ICs at K = 1.4 the learned λ1 ≈ 0.29 vs true 0.26 (close). Regular ICs get
+  spurious λ1 ≈ 0.03–0.3: they are carried onto the chaotic attractor.
+- **In-context K.** K_eff = ⟨Δp sin q⟩/⟨sin² q⟩ over the whole torus is biased upward at low K (0.90–1.10 at
+  true K = 0.5–0.7). Above K_c it is roughly right with chaotic contexts (1.44 at 1.4) and worse with island
+  contexts. The rms deviation from the K sin q form is 0.07–0.31: the learned map is accurate only near the
+  context's support.
+- **Greene residues.** Newton mostly fails to find golden-approximant orbits near the true ones; the few it
+  finds have wrong residues. K_c^θ is undefined for this model: no KAM skeleton.
+- **Artifact (my parametrization).** The 'reg' head regresses a real-valued increment dq. As a function on
+  the torus, dq = p' (mod 2π) winds once, so any continuous real output must jump somewhere. The log|det J| field
+  shows exactly that: a spike curve along p' ≈ ±π. Part of the dissipation may come from this. **Fix:** a
+  'circ' head (4 outputs read as two points on S¹, angles by atan2) gives a smooth map on the torus. Run
+  `cont_circ_hiddenK` is training with it.
+
+![portraits](../figs/learned_portraits_cont_hiddenK.png)
+![learned map](../figs/learned_map_cont_hiddenK.png)
+
 ## 2026-12-14: Pilot T final (10k steps): entropy and probes
 
 **Entropy.** CE over the last 32 positions: 0.38 rotational / 0.35 island / 0.53 chaotic, against the oracle's

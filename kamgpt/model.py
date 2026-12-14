@@ -52,8 +52,13 @@ class OrbitGPT(nn.Module):
         nn.init.normal_(self.pos, std=0.02)
         self.blocks = nn.ModuleList([Block(d, n_head) for _ in range(n_layer)])
         self.lnf = nn.LayerNorm(d)
-        # 'cat': logits over nb^2 cells; 'reg': (dq, dp) increments, F(z) = z + head(z)
-        self.head = nn.Linear(d, nb * nb if head == 'cat' else 2)
+        # 'cat': logits over nb^2 cells
+        # 'reg': (dq, dp) increments, F(z) = z + head(z). NB: a real-valued increment cannot be continuous
+        #        on the torus (dq = p' winds once as p goes round), so 'reg' must contain a jump; avoid.
+        # 'circ': 4 outputs read as two points on S^1, next angles = atan2; the forward pass returns the
+        #        wrapped increment so that F(z) = z + forward(z) still holds, and F is smooth on the torus.
+        n_out = {'cat': nb * nb, 'reg': 2, 'circ': 4}[head]
+        self.head = nn.Linear(d, n_out)
 
     def embed(self, z, K=None):
         x = self.inp(fourier_features(z, self.n_freq)) + self.pos[: z.shape[1]]
@@ -68,10 +73,13 @@ class OrbitGPT(nn.Module):
             x = blk(x)
             resid.append(x)
         out = self.head(self.lnf(x))
+        if self.head_type == 'circ':
+            ang = torch.stack([torch.atan2(out[..., 1], out[..., 0]), torch.atan2(out[..., 3], out[..., 2])], -1)
+            out = torch.remainder(ang - z + math.pi, 2 * math.pi) - math.pi
         return (out, resid) if return_resid else out
 
     def next_state(self, z, K=None):
-        """Regression head only: predicted z_{t+1} (lifted, so that q advances by dq) at every position."""
+        """Regression/circle heads: predicted z_{t+1} (lifted, so that q advances by dq) at every position."""
         return z + self.forward(z, K)
 
     def n_params(self):
