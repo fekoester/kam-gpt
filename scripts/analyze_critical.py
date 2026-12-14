@@ -23,6 +23,7 @@ from kamgpt.upo import continue_orbit, greene_Kc
 
 torch.set_num_threads(int(os.environ.get('THREADS', 1)))
 run = sys.argv[1]; name = os.path.basename(run.rstrip('/'))
+tag = os.environ.get('CRIT_TAG', '')
 n_ctx = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 root = os.path.join(os.path.dirname(__file__), '..')
 make_map, use_K, desc = map_factory(run)
@@ -126,7 +127,7 @@ Kc_l = extrap(Kt[ok], np.nanmean(rl[-3:])) if ok.sum() >= 3 else np.nan
 Kc_t = extrap(Ktr, np.mean(rt[-3:]))
 print(f'K_c extrapolated: learned {Kc_l:.6f}  true-from-K_n {Kc_t:.6f}  (K_C = {K_C})')
 json.dump(dict(desc=desc, Kgrid=Kgrid.tolist(), rows=rows, res=res, ratios_true=rt, ratios_learned=rl,
-               Kc_learned=Kc_l, Kc_true_extrap=Kc_t), open(os.path.join(run, 'critical.json'), 'w'))
+               Kc_learned=Kc_l, Kc_true_extrap=Kc_t), open(os.path.join(run, f'critical{tag}.json'), 'w'))
 
 fig, ax = plt.subplots(1, 2, figsize=(13, 4.8))
 cols = plt.cm.viridis(np.linspace(0, 0.9, len(gk)))
@@ -147,5 +148,5 @@ ax[1].set_xscale('log')
 ax[1].set(xlabel='period n', ylabel='ΔK', title=f'approach to K_c: K_c^θ = {Kc_l:.6f} vs {K_C:.6f}')
 ax[1].legend(fontsize=8)
 plt.tight_layout()
-plt.savefig(os.path.join(root, 'figs', f'critical_{name}.png'), dpi=130)
+plt.savefig(os.path.join(root, 'figs', f'critical_{name}{tag}.png'), dpi=130)
 print('saved', f'{time.time() - t0:.0f}s')
