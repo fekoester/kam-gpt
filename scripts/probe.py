@@ -24,7 +24,7 @@ from kamgpt.model import OrbitGPT, fourier_features
 from kamgpt.data import make_split, tokenize, bin_centres
 from kamgpt.stdmap import orbits
 
-torch.set_num_threads(4)
+torch.set_num_threads(int(os.environ.get("THREADS", 4)))
 run = sys.argv[1]
 root = os.path.join(os.path.dirname(__file__), '..')
 ck = torch.load(os.path.join(run, 'ckpt.pt'), weights_only=False)
