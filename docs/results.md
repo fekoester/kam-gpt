@@ -2,6 +2,50 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14 (night): Control: with K given, kicks are not needed (cont_symp_Kgiven)
+
+`cont_symp_Kgiven` is the same as `cont_symp_kick_Kgiven` with kick_prob = 0, so it trains on clean orbits only.
+
+**Accuracy.**
+- **Late MSE:** 1.1e-8 / 6.8e-9 / 9.7e-9, the same as with kicks.
+- **Off-orbit error:** 1–3e-4 out to r ≈ 2. That is slightly worse at large r than the kicked model's 1e-4, but
+  there is no local-chart pathology.
+- **K_eff − K = −3e-5 ± 3e-4.**
+
+**Greene thresholds** (columns are K_n, learned − true):
+
+| m/n | true K_n | learned K_n^θ | difference |
+|---|---|---|---|
+| 3/5 | 0.977898 | 0.977939 ± 1e-4 | +4e-5 |
+| 5/8 | 0.969029 | 0.969048 ± 1e-4 | +2e-5 |
+| 8/13 | 0.972634 | 0.972650 ± 1e-4 | +2e-5 |
+| 13/21 | 0.971224 | 0.971319 ± 1e-4 | +1e-4 |
+| 21/34 | 0.971777 | 0.971816 ± 1e-4 | +4e-5 |
+| 34/55 | 0.971572 | 0.97122 ± 4e-4 | −4e-4 |
+
+- **K_c^θ = 0.9716 ± 0.0002.**
+
+**This settles the causal chain.** The overnight evidence across five models:
+
+| model | kicks | head | K_c^θ |
+|---|---|---|---|
+| K given | no | symp | 0.9716 ± 2e-4 |
+| K given | yes | symp | 0.97153 ± 1e-4 |
+| hidden K | yes, 10% (2 seeds) | symp | 0.9718 ± 2e-3 |
+| hidden K | yes, 2% | symp | 0.9645 |
+| hidden K | no | symp | ≈ 0.77 |
+
+- **The failure mode is specific to in-context inference of K.**
+- **The transformer's function class is not the obstacle,** and neither is on-orbit training as such. A K-given
+  model trained only on clean orbits generalises off-orbit to 1e-4 and gets the critical point right to 2e-4.
+- **What goes wrong with hidden K:** on clean data, a model that must read K from the history learns a map that
+  is correct only on states consistent with that history, so its "free-point" chart is local. A small fraction of
+  kicked (history-inconsistent) states forces it to factor the computation into "infer K, then apply T_K to the
+  current state". After that factorisation, the remaining error is K-inference scatter (1.6e-3), which sets the
+  ±2e-3 on K_c^θ.
+- **Kicks help slightly even with K given:** they flatten the off-orbit error at large r (1e-4 vs 3e-4) and
+  tighten the K_eff scatter by 3×.
+
 ## 2026-12-14 (night): K given, area-preserving head, kicks: K_c^θ = 0.97153, against true 0.971635
 
 `cont_symp_kick_Kgiven`: symp head, K given as input, kick_prob 0.1, kick size 0.3, the same 0.8M-parameter
@@ -53,7 +97,7 @@ So **K_c^θ = 0.97153 ± 0.0001**, a relative error of 1e-4.
 | free head, on-orbit data, hidden K | ≈ 0.77 |
 | + area preservation | ≈ 0.77 |
 | + kicks, hidden K | 0.9718 ± 0.002 (limited by K inference: K_eff scatter 1.6e-3) |
-| + K given | 0.97153 ± 0.0001 (limited by the 1e-4 map error) |
+| + K given | 0.97153 ± 0.0001 (limited by the 1e-4 map error; the no-kick control is in the entry above) |
 
 - **The shift is linear in the map error.** The threshold shift (1e-4) is comparable to the off-orbit force error
   (1e-4), so the √ε resonance-width amplification is not hurting here. The error is evidently smooth and
