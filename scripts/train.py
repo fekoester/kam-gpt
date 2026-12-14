@@ -30,6 +30,7 @@ ap.add_argument('--obs_noise', type=float, default=0.0, help='cont variant: Gaus
 ap.add_argument('--eval_every', type=int, default=500)
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--seed', type=int, default=0)
+ap.add_argument('--resume', action='store_true', help='continue from runs/<name>/ckpt.pt (model, optimizer, schedule, rng)')
 args = ap.parse_args()
 torch.set_num_threads(args.threads)
 torch.manual_seed(args.seed)
@@ -102,9 +103,20 @@ def evaluate():
     return out, ce
 
 
-log = []
+log, start = [], 1
+ckpt_path = os.path.join(outdir, 'ckpt.pt')
+if args.resume and os.path.exists(ckpt_path):
+    ck = torch.load(ckpt_path, weights_only=False)
+    model.load_state_dict(ck['model'])
+    if 'opt' in ck:
+        opt.load_state_dict(ck['opt']); sched.load_state_dict(ck['sched'])
+        rng.bit_generator.state = ck['rng']; torch.set_rng_state(ck['torch_rng'])
+        start = ck['step'] + 1
+    log = json.load(open(os.path.join(outdir, 'log.json')))
+    print(f'resumed at step {start}', flush=True)
+threads_file = os.path.join(outdir, 'threads')  # write an int here to change the thread count live
 t0 = time.time()
-for step in range(1, args.steps + 1):
+for step in range(start, args.steps + 1):
     q0 = rng.uniform(0, TWO_PI, args.bs); p0 = rng.uniform(0, TWO_PI, args.bs)
     K = rng.uniform(args.Kmin, args.Kmax, args.bs)
     z, y, Kt = make_batch(q0, p0, K)
@@ -114,13 +126,22 @@ for step in range(1, args.steps + 1):
     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
     opt.step(); sched.step()
     if step % 50 == 0:
-        print(f'step {step} loss {loss.item():.4f}  {(time.time()-t0)/step:.3f}s/step', flush=True)
+        print(f'step {step} loss {loss.item():.4f}  {(time.time()-t0)/(step-start+1):.3f}s/step', flush=True)
+        if os.path.exists(threads_file):
+            try:
+                nt = int(open(threads_file).read().strip())
+                if nt != torch.get_num_threads():
+                    torch.set_num_threads(nt); t0 = time.time(); start = step + 1
+                    print(f'threads -> {nt}', flush=True)
+            except ValueError:
+                pass
     if step % args.eval_every == 0 or step == args.steps:
         ev_out, ce = evaluate()
         ev_out['step'] = step; ev_out['time'] = time.time() - t0
         log.append(ev_out); print('EVAL', json.dumps(ev_out), flush=True)
-        torch.save({'model': model.state_dict(), 'cfg': model.cfg, 'args': vars(args)},
-                   os.path.join(outdir, 'ckpt.pt'))
+        torch.save({'model': model.state_dict(), 'cfg': model.cfg, 'args': vars(args),
+                    'opt': opt.state_dict(), 'sched': sched.state_dict(), 'step': step,
+                    'rng': rng.bit_generator.state, 'torch_rng': torch.get_rng_state()}, ckpt_path)
         np.save(os.path.join(outdir, 'eval_ce.npy'), ce.astype(np.float32))
         json.dump(log, open(os.path.join(outdir, 'log.json'), 'w'), indent=1)
 print('done', flush=True)
