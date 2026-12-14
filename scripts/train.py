@@ -28,6 +28,10 @@ ap.add_argument('--hidden_K', action='store_true')
 ap.add_argument('--variant', default='token', choices=['token', 'cont'])
 ap.add_argument('--head', default='circ', choices=['reg', 'circ', 'symp'], help='cont variant output head')
 ap.add_argument('--obs_noise', type=float, default=0.0, help='cont variant: Gaussian input noise')
+ap.add_argument('--kick_prob', type=float, default=0.0,
+                help='cont variant: per-step probability of an intervention x_{t+1} = T(x_t) + delta (target stays T(x_t) - x_t)')
+ap.add_argument('--kick_size', type=float, default=0.3,
+                help='Gaussian std of delta; half of the kicks instead resample the state uniformly on the torus')
 ap.add_argument('--eval_every', type=int, default=500)
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--save_every', type=int, default=0, help='also keep ckpt_step{N}.pt every N steps')
@@ -47,7 +51,33 @@ def wrap(x):
     return (x + np.pi) % TWO_PI - np.pi
 
 
-def make_batch(q0, p0, K):
+def kicked_orbits(q0, p0, K):
+    """Inputs x_t with random interventions: x_{t+1} = T_K(x_t) w.p. 1 - kick_prob, else T_K(x_t) + delta.
+    Returns inputs (B, T, 2) on the torus and targets wrap(T_K(x_t) - x_t): the target is always the true map
+    of the actual input, so a kicked input is unpredictable from the history and must be read."""
+    B = len(q0)
+    x = np.zeros((B, T, 2)); x[:, 0, 0], x[:, 0, 1] = q0, p0
+    tgt = np.zeros((B, T, 2))
+    for t in range(T):
+        q, p = x[:, t, 0], x[:, t, 1]
+        pn = p + K * np.sin(q); qn = q + pn
+        tgt[:, t] = np.stack([wrap(qn - q), wrap(pn - p)], -1)
+        if t + 1 < T:
+            nxt = np.stack([qn, pn], -1)
+            kick = rng.random(B) < args.kick_prob
+            unif = rng.random(B) < 0.5
+            d = args.kick_size * rng.standard_normal((B, 2))
+            nxt[kick & ~unif] += d[kick & ~unif]
+            nxt[kick & unif] = rng.uniform(0, TWO_PI, ((kick & unif).sum(), 2))
+            x[:, t + 1] = np.mod(nxt, TWO_PI)
+    return x, tgt
+
+
+def make_batch(q0, p0, K, train=True):
+    if args.variant == 'cont' and train and args.kick_prob > 0:
+        x, dz = kicked_orbits(q0, p0, K)
+        return (torch.tensor(x, dtype=torch.float32), torch.tensor(dz, dtype=torch.float32),
+                torch.tensor(K, dtype=torch.float32))
     Z = orbits(q0, p0, K, T + 1)                       # (B, T+1, 2) lifted
     if args.variant == 'cont':
         Zt = np.mod(Z, TWO_PI)
@@ -69,7 +99,7 @@ if os.path.exists(ev_path):
 else:
     ev = make_split(len(K_eval) * 600, seed=12345, K_values=K_eval)
     np.savez(ev_path, **ev)
-ev_batch = make_batch(ev['q0'], ev['p0'], ev['K'])
+ev_batch = make_batch(ev['q0'], ev['p0'], ev['K'], train=False)  # eval on clean orbits
 
 model = OrbitGPT(nb=nb, d=args.d, n_layer=args.layers, n_head=args.heads, T=T, use_K=not args.hidden_K,
                  head='cat' if args.variant == 'token' else args.head)

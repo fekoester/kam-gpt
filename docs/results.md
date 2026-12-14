@@ -2,6 +2,35 @@
 
 Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
+## 2026-12-14: The learned map is a local chart around the actual next state
+
+`scripts/analyze_local_chart.py`. Fix a context of L = 64 true points, place the free point at distance r from
+the actual next state z_L = T_K(z_{L−1}) and measure |F_c(z) − T_K(z)| (6 seeds × 3 orbit classes):
+
+| r | 0 | 0.01 | 0.05 | 0.2 | 0.5 | 1–3 |
+|---|---|---|---|---|---|---|
+| symp, K = 0.97 | 0.0013 | 0.0014 | 0.003–0.007 | 0.023 | 0.062 | 0.056 |
+| circ v2, K = 0.97 | 0.0021 | 0.0023 | 0.0023–0.0036 | 0.008 | 0.032 | 0.087 |
+
+The same holds at K = 0.7 and 1.4. Both heads are accurate to ~1e-3 at z_L, and the error grows roughly
+linearly in r beyond r ≈ 0.03. Even at the context's own points the error is ~0.05. The cause is in the data:
+for a deterministic map z_t = T(z_{t−1}) is a function of the history, so next-step training never shows the
+model an input off the orbit. The "free point" maps of the previous entries are therefore extrapolations, and
+the Greene orbits (distance ~1 from z_L) probe the model where it was never trained. That explains
+K_c^θ ≈ 0.77 together with a one-step MSE of 1e-5.
+
+**A sharper hypothesis for the contraction of the unconstrained heads.** z_t is redundant with the history,
+so the loss cannot distinguish "read z_t" from "predict T²(z_{t−1})". Any mixture F = (1−α)T(z_t) + α·T²(z_{t−1})
+has the same loss on-distribution, and gives log|det ∂F/∂z_t| ≈ 2 log(1−α) < 0. The measured history ratio
+(0.15 at late t) and contraction (−0.02 to −0.1) are of this size and decay together. This differs from the
+K-inference coupling: the redundancy survives when K is given.
+
+**Interventional training (`--kick_prob`, `--kick_size`).** With probability p the next input is
+T(x_t) + δ (δ ~ N(0, s²), or a uniform resample of the state), while the target stays T(x_t) − x_t.
+Counterfactual inputs are then in-distribution and unpredictable from the history. Running:
+`cont_symp_kick_hiddenK` (p = 0.1, s = 0.3). Prediction: the global map becomes accurate and K_c^θ → K_c.
+To follow: circle head with kicks (prediction: contraction vanishes).
+
 ## 2026-12-14: Area-preserving control ('symp' head) and Greene's criterion: K_c^θ ≈ 0.77 vs K_c = 0.9716
 
 Run `cont_symp_hiddenK`: same backbone as model C v2, but the head outputs Fourier coefficients of two pairs
