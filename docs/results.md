@@ -138,7 +138,11 @@ MLP is trained *directly* on the ideal statistics (Δp sin q_{s−1}, sin² q_{s
   1.5e-3 against 1.6e-3 at step 40k, on the same one-cycle schedule. The run was stopped by the session's 2 h
   job limit at step 49.6k; resume it from runs/cont_symp_bnd_local512_100k_hiddenK/ckpt.pt (step 45k). The
   precision is limited by optimisation steps, not by the capacity of the statistic network.
-- A d_loc 128 run at 300k steps is running to test the steps^(−0.75) scaling (resumable from its checkpoint).
+- A d_loc 128 run at 300k steps, testing the steps^(−0.75) scaling (prediction: ~5e-5), was stopped by the job
+  limit at step 180k (checkpoint at 180k). At that point it is still at high LR, with median abs(K̂−K) at L = 127
+  ≈ 8e-4. The gain comes in the final LR decay: in the 100k run the error went from 1.1e-3 at 60% to 1.1e-4 at
+  the end. Not yet conclusive. Resume with `--resume` from runs/cont_symp_bnd_local300k_hiddenK/ckpt.pt; about
+  1.3 h remain at 0.04 s/step.
 
 Figure: `figs/encoder.png` (`scripts/fig_encoder.py`):
 - (a) K inference vs L;
