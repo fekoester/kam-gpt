@@ -45,3 +45,31 @@ def test_learned_map_symp_fast_path():
     lm.coef = None
     slow = lm.F(z)
     assert torch.allclose(fast, slow, atol=1e-12)
+
+
+def test_bottleneck_paths_agree():
+    """K-bottleneck model: the map depends on the context only through K_hat; the LearnedMap fast path, the full
+    causal pass and the K-given readout are consistent, and the map is exactly area preserving."""
+    import numpy as np
+    from kamgpt.learned_map import LearnedMap
+    torch.manual_seed(0)
+    m = OrbitGPT(d=32, n_layer=2, n_head=2, T=80, use_K=False, head='symp', bottleneck=True, d_dec=16)
+    with torch.no_grad():
+        m.Khead.weight.normal_(0, 0.1); m.dec[-1].weight.normal_(0, 0.2); m.dec[-1].bias.normal_(0, 0.2)
+    ctx = np.random.default_rng(0).uniform(0, 2 * np.pi, (40, 2))
+    lm = LearnedMap(m, ctx)
+    z = torch.rand(30, 2, dtype=torch.float64) * 2 * np.pi
+    fast = lm.F(z)
+    lm.coef = None
+    slow = lm.F(z)
+    assert torch.allclose(fast, slow, atol=1e-12)
+    # same K_hat -> same map, whatever the context
+    seq = torch.as_tensor(ctx, dtype=torch.float64)[None]
+    Kh = m.K_hat(m.blocks[-1](m.blocks[0](m.embed(seq)))[:, -1])[0]
+    lmK = LearnedMap(m, ctx[:5], K=float(Kh))
+    assert torch.allclose(lmK.F(z), fast, atol=1e-12)
+    assert np.abs(LearnedMap(m, ctx).logdet_field(12)).max() < 1e-9
+    # train_outputs agrees with forward
+    zz = torch.rand(3, 20, 2, dtype=torch.float64) * 6.28; K = torch.rand(3, dtype=torch.float64) + 0.5
+    oh, ot, _, _ = m.train_outputs(zz, K)
+    assert torch.allclose(oh, m(zz), atol=1e-12) and torch.allclose(ot, m(zz, K), atol=1e-12)

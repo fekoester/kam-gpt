@@ -34,10 +34,7 @@ class LearnedMap:
         self.coef = None
         if getattr(self.m, 'head_type', None) == 'symp':
             with torch.no_grad():
-                x = self.m.embed(self.ctx, self.K)
-                for blk in self.m.blocks:
-                    x = blk(x)
-                self.coef = self.m.head(self.m.lnf(x[:, -1])).view(1, self.m.n_shear, 2, 2, self.m.n_mode)
+                self.coef = self.m.context_coef(self.ctx, self.K)
         # other heads: cache the context's keys/values per layer; the free point at position L then costs one
         # token's worth of compute (exactly equal to the full causal pass, see tests/test_learned_map.py).
         self.kv = None

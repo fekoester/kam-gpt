@@ -84,7 +84,8 @@ Ks = np.round(np.arange(*map(float, os.environ.get('GREENE_KS', '0.50,1.10,0.05'
 Ks = np.round(np.append(Ks, float(os.environ.get('GREENE_KS', '0.50,1.10,0.05').split(',')[1])), 3)
 Ks = np.unique(Ks)
 rows = []
-jpath = os.path.join(run, 'greene.json')
+TAG = os.environ.get('GREENE_TAG', '')   # e.g. '_trueK' for the K-given readout of a bottleneck model
+jpath = os.path.join(run, f'greene{TAG}.json')
 if os.environ.get('GREENE_APPEND') and os.path.exists(jpath):   # reuse K values already computed
     rows = json.load(open(jpath))['rows']
 done_K = {round(r['K'], 3) for r in rows}
@@ -229,7 +230,7 @@ ax[2].axvline(K_C, color='r', ls='--', lw=0.8, label=f'true K_c = {K_C:.4f}')
 ax[2].set_xlabel('K_eff of the learned map'); ax[2].set_ylabel('fraction of contexts with R_n^θ < 1/4')
 ax[2].set_title('Greene: learned torus survives (dotted: true K_n)'); ax[2].legend(fontsize=7)
 ax[0].set_xlim(0.45, 1.2)
-fig.suptitle(f'{name}: Greene residue criterion on the learned map', y=1.0)
+fig.suptitle(f'{name}{TAG}: Greene residue criterion on the learned map', y=1.0)
 fig.tight_layout()
-fig.savefig(os.path.join(root, 'figs', f'greene_{name}.png'), dpi=130, bbox_inches='tight')
+fig.savefig(os.path.join(root, 'figs', f'greene_{name}{TAG}.png'), dpi=130, bbox_inches='tight')
 print('done', time.time() - t0)

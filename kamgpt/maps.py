@@ -16,5 +16,7 @@ def map_factory(run):
     ck = torch.load(os.path.join(run, 'ckpt.pt'), weights_only=False)
     cfg = ck['cfg']
     model = OrbitGPT(**cfg); model.load_state_dict(ck['model'])
-    return (lambda c, K=None: LearnedMap(model, c, K if cfg['use_K'] else None)), cfg['use_K'], \
-        f"GPT head={cfg['head']} use_K={cfg['use_K']}"
+    # K-bottleneck models: BN_TRUE_K=1 evaluates the decoder at the true K (no in-context inference)
+    use_K = cfg['use_K'] or (cfg.get('bottleneck', False) and os.environ.get('BN_TRUE_K') == '1')
+    return (lambda c, K=None: LearnedMap(model, c, K if use_K else None)), use_K, \
+        f"GPT head={cfg['head']} use_K={cfg['use_K']} bottleneck={cfg.get('bottleneck', False)} readout_K={use_K}"

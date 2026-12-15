@@ -41,9 +41,13 @@ class Block(nn.Module):
 
 
 class OrbitGPT(nn.Module):
-    def __init__(self, nb=32, d=128, n_layer=4, n_head=4, T=128, n_freq=4, use_K=True, head='cat'):
+    def __init__(self, nb=32, d=128, n_layer=4, n_head=4, T=128, n_freq=4, use_K=True, head='cat',
+                 bottleneck=False, d_dec=64):
         super().__init__()
         self.cfg = dict(nb=nb, d=d, n_layer=n_layer, n_head=n_head, T=T, n_freq=n_freq, use_K=use_K, head=head)
+        if bottleneck:
+            self.cfg.update(bottleneck=True, d_dec=d_dec)
+        self.bottleneck = bottleneck
         self.head_type = head
         self.n_freq, self.use_K, self.nb = n_freq, use_K, nb
         self.inp = nn.Linear(4 * n_freq, d)
@@ -67,6 +71,21 @@ class OrbitGPT(nn.Module):
         if head == 'symp':
             nn.init.zeros_(self.head.weight); nn.init.zeros_(self.head.bias)  # start at the integrable twist map
             self.coef0 = nn.Parameter(torch.zeros(n_out))
+        # K bottleneck (symp head, hidden K): the context enters the map only through a scalar estimate.
+        #   encoder: transformer -> Khead -> (K_hat_t, log sigma_t) from z_0..z_t (trained by a Gaussian NLL on K)
+        #   decoder: shear coefficients = dec(K), a small MLP of one scalar; the map at position t uses K_hat_{t-1}
+        #            (K_prior at t = 0), so for a fixed context z_t -> z_{t+1} is still exactly symplectic, and it
+        #            can depend on the history in no way other than through K_hat.
+        # forward(z, K) with K given evaluates the decoder at the true K (the 'K-given readout' of the same model).
+        if bottleneck:
+            assert head == 'symp' and not use_K
+            self.Khead = nn.Linear(d, 2)
+            nn.init.zeros_(self.Khead.weight); nn.init.zeros_(self.Khead.bias)
+            self.K_prior = nn.Parameter(torch.tensor(1.0))
+            self.dec = nn.Sequential(nn.Linear(1, d_dec), nn.GELU(), nn.Linear(d_dec, d_dec), nn.GELU(),
+                                     nn.Linear(d_dec, n_out))
+            nn.init.zeros_(self.dec[-1].weight); nn.init.zeros_(self.dec[-1].bias)
+            del self.head, self.coef0
 
     def embed(self, z, K=None):
         x = self.inp(fourier_features(z, self.n_freq)) + self.pos[: z.shape[1]]
@@ -74,7 +93,53 @@ class OrbitGPT(nn.Module):
             x = x + self.Kemb(K.view(-1, 1, 1).to(x.dtype))
         return x
 
+    def K_hat(self, x):
+        """Bottleneck encoder readout from the residual stream x (..., d): K_hat and log sigma."""
+        o = self.Khead(self.lnf(x))
+        return 1.0 + o[..., 0], o[..., 1].clamp(-12.0, 2.0)
+
+    def _forward_bn(self, z, K=None, return_K=False):
+        x = self.embed(z)
+        for blk in self.blocks:
+            x = blk(x)
+        Kh, ls = self.K_hat(x)                                           # (B, T): estimate from z_0..z_t
+        Km = torch.cat([self.K_prior.expand(z.shape[0], 1), Kh[:, :-1]], 1) if K is None \
+            else K.view(-1, 1).to(z.dtype).expand(z.shape[0], z.shape[1])
+        c = self.dec(Km[..., None])
+        out = self._shears(z, c.view(*c.shape[:2], self.n_shear, 2, 2, self.n_mode))
+        return (out, Kh, ls) if return_K else out
+
+    def train_outputs(self, z, K):
+        """Bottleneck training pass: increments with the decoder at K_hat (end to end) and at the true K, plus
+        the per-position estimate (K_hat, log sigma)."""
+        x = self.embed(z)
+        for blk in self.blocks:
+            x = blk(x)
+        Kh, ls = self.K_hat(x)
+        Km = torch.cat([self.K_prior.expand(z.shape[0], 1), Kh[:, :-1]], 1)
+        Kt = K.view(-1, 1).to(z.dtype).expand(z.shape[0], z.shape[1])
+        sh = (*z.shape[:2], self.n_shear, 2, 2, self.n_mode)
+        return (self._shears(z, self.dec(Km[..., None]).view(sh)), self._shears(z, self.dec(Kt[..., None]).view(sh)),
+                Kh, ls)
+
+    def context_coef(self, ctx, K=None):
+        """symp head: shear coefficients for a free point at position L = len(ctx), shape (1, n_shear, 2, 2, n_mode)."""
+        if self.bottleneck:
+            if K is None:
+                x = self.embed(ctx)
+                for blk in self.blocks:
+                    x = blk(x)
+                K = self.K_hat(x[:, -1])[0]
+            return self.dec(K.view(1, 1).to(ctx.dtype)).view(1, self.n_shear, 2, 2, self.n_mode)
+        x = self.embed(ctx, K)
+        for blk in self.blocks:
+            x = blk(x)
+        return self.head(self.lnf(x[:, -1])).view(1, self.n_shear, 2, 2, self.n_mode)
+
     def forward(self, z, K=None, return_resid=False):
+        if self.bottleneck:
+            assert not return_resid
+            return self._forward_bn(z, K)
         x = self.embed(z, K)
         resid = [x]
         for blk in self.blocks:

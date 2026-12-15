@@ -32,6 +32,9 @@ ap.add_argument('--kick_prob', type=float, default=0.0,
                 help='cont variant: per-step probability of an intervention x_{t+1} = T(x_t) + delta (target stays T(x_t) - x_t)')
 ap.add_argument('--kick_size', type=float, default=0.3,
                 help='Gaussian std of delta; half of the kicks instead resample the state uniformly on the torus')
+ap.add_argument('--bottleneck', action='store_true',
+                help='symp head + hidden K: the context enters the map only through a scalar K_hat (aux NLL on K)')
+ap.add_argument('--k_weight', type=float, default=1.0, help='bottleneck: weight of the Gaussian NLL on K_hat')
 ap.add_argument('--eval_every', type=int, default=500)
 ap.add_argument('--threads', type=int, default=4)
 ap.add_argument('--save_every', type=int, default=0, help='also keep ckpt_step{N}.pt every N steps')
@@ -102,7 +105,7 @@ else:
 ev_batch = make_batch(ev['q0'], ev['p0'], ev['K'], train=False)  # eval on clean orbits
 
 model = OrbitGPT(nb=nb, d=args.d, n_layer=args.layers, n_head=args.heads, T=T, use_K=not args.hidden_K,
-                 head='cat' if args.variant == 'token' else args.head)
+                 head='cat' if args.variant == 'token' else args.head, bottleneck=args.bottleneck)
 print(f'params: {model.n_params()/1e6:.3f}M', flush=True)
 opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01, betas=(0.9, 0.95))
 sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=args.steps, pct_start=0.05)
@@ -122,12 +125,21 @@ def evaluate():
     model.eval()
     z, y, K = ev_batch
     ce = []
+    Kerr = []
     for s in range(0, len(y), 256):
-        lg = model(z[s:s + 256], K[s:s + 256])
+        if args.bottleneck:  # evaluate the hidden-K path (decoder at the in-context estimate)
+            lg, Kh, _ = model._forward_bn(z[s:s + 256], None, return_K=True)
+            Kerr.append((Kh - K[s:s + 256, None]).abs())
+        else:
+            lg = model(z[s:s + 256], K[s:s + 256])
         ce.append(lossfn(lg, y[s:s + 256], reduction='none'))
     ce = torch.cat(ce).numpy()  # (N, T) nats
     model.train()
     out = {'mean': float(ce.mean())}
+    if Kerr:
+        Kerr = torch.cat(Kerr).numpy()
+        for t in (0, 1, 3, 7, 15, 63, 127):
+            out[f'medKerr_t{t}'] = float(np.median(Kerr[:, t]))
     for k, nm in enumerate(['rot', 'isl', 'chaos']):
         sel = ev['kind'] == k
         if sel.any():
@@ -152,13 +164,20 @@ for step in range(start, args.steps + 1):
     q0 = rng.uniform(0, TWO_PI, args.bs); p0 = rng.uniform(0, TWO_PI, args.bs)
     K = rng.uniform(args.Kmin, args.Kmax, args.bs)
     z, y, Kt = make_batch(q0, p0, K)
-    loss = lossfn(model(z, Kt), y)
+    if args.bottleneck:
+        out_hat, out_true, Kh, ls = model.train_outputs(z, Kt)
+        nll = (0.5 * ((Kh - Kt[:, None]) * torch.exp(-ls)) ** 2 + ls).mean()
+        loss_map = lossfn(out_hat, y)
+        loss = loss_map + lossfn(out_true, y) + args.k_weight * nll
+    else:
+        loss = lossfn(model(z, Kt), y)
     opt.zero_grad(set_to_none=True)
     loss.backward()
     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
     opt.step(); sched.step()
     if step % 50 == 0:
-        print(f'step {step} loss {loss.item():.4f}  {(time.time()-t0)/(step-start+1):.3f}s/step', flush=True)
+        extra = f' map {loss_map.item():.2e} nll {nll.item():.3f}' if args.bottleneck else ''
+        print(f'step {step} loss {loss.item():.4f}{extra}  {(time.time()-t0)/(step-start+1):.3f}s/step', flush=True)
         if os.path.exists(threads_file):
             try:
                 nt = int(open(threads_file).read().strip())
