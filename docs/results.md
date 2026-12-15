@@ -46,8 +46,8 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
    map.
 
 **Open threads / suggested next steps**
-- **Hidden-K precision.** Can a bigger model, more steps or a longer context push the 1.5e-3 K-inference floor
-  down, and does K_c^θ follow?
+- **Hidden-K precision.** 3× more steps lowers the K-inference floor only 1.5× (1.5e-3 → 1.0e-3), and K_c^θ
+  (0.9721 ± 0.0019) stays at the ±2e-3 level. Try a bigger model, or an explicit K bottleneck.
 - **Critical scaling.** Done out to 144/233 (see the 2026-12-15 entry): each context has a constant offset
   δK(c), with spread 1.4e-4, and K_c^θ = 0.97170 ± 0.00014. Next would be the self-similar orbit scaling.
 - **Penalty instead of architecture.** Can a symplecticity penalty, ‖JᵀΩJ − Ω‖ on kicked points, substitute
@@ -56,6 +56,43 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
   the parameter-aware reservoir-computing literature (Kong, Patel & Ott, Zhang et al.).
 
 ---
+
+## 2026-12-15: 3× longer training (30k steps) helps hidden-K modestly; the K-inference floor scales slowly
+
+`cont_symp_kick_hiddenK_30k` uses the recipe of `cont_symp_kick_hiddenK` (symp head, hidden K, 10% kicks of
+size 0.3) with 30k instead of 10k OneCycle steps. It was resumed three times after container restarts, from the
+full optimizer/schedule checkpoint.
+
+| | 10k steps (seed 0) | 30k steps |
+|---|---|---|
+| late MSE rot / isl / chaos | 3.6e-6 / 9.8e-6 / 3.1e-6 | 1.3e-6 / 1.6e-6 / 0.8e-6 |
+| K_eff − K (Greene contexts) | 0.000 ± 0.0015 | −0.0003 ± 0.0010 |
+| median \|K_eff − K\|, L = 8 / 64 | 0.0038 / 0.0012 | 0.0016 / 0.0009 |
+| shape error, L = 127 | 2.3e-3 | 1.3e-3 |
+| off-orbit (local-chart) error | 1.3–2.6e-3 | 0.4–1.5e-3 |
+
+**Greene thresholds** (coarse plus fine grid, 5 contexts per K):
+
+| m/n | true K_n | 30k K_n^θ | 10k K_n^θ |
+|---|---|---|---|
+| 3/5 | 0.9779 | 0.9792 ± 0.0011 | 0.9770 ± 0.0014 |
+| 5/8 | 0.9690 | 0.9691 ± 0.0017 | 0.9695 ± 0.0021 |
+| 8/13 | 0.9726 | 0.9734 ± 0.0018 | 0.9729 ± 0.0018 |
+| 13/21 | 0.9712 | 0.9717 ± 0.0019 | 0.9714 ± 0.0020 |
+| 21/34 | 0.9718 | 0.9722 ± 0.0019 | 0.9718 ± 0.0020 |
+| 34/55 | 0.9716 | 0.9720 ± 0.0019 | — |
+
+- **K_c^θ = 0.9721 ± 0.0019**, extrapolating 21/34 → 34/55 with ratio 2.6. All thresholds are within 1σ of the
+  true ones.
+- **The bootstrap errors hardly shrink.** They are dominated by the per-context spread of K_eff over only 5
+  contexts per K.
+- **Reading:**
+  - 3× the training gives a 3× lower on-orbit MSE and a 2× lower map-shape error.
+  - The in-context K-inference scatter improves only 1.5× (1.5e-3 → 1.0e-3), roughly ∝ steps^(−0.37).
+  - Inference also converges faster in L: by L = 8 the median error is already near its floor.
+  - The hidden-K Greene estimate stays at the ±2e-3 level. Getting to the K-given 1e-4 level by brute-force
+    training alone would take orders of magnitude more compute. A larger model, or an explicit inference
+    bottleneck, are the obvious next experiments.
 
 ## 2026-12-15: Critical scaling out to 144/233 on the K-given model: each context is a slightly shifted critical map
 
