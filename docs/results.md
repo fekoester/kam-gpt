@@ -14,6 +14,7 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
 | hidden K, clean orbits (circ or symp head) | ≈ 0.77 | the learned map is a *local chart*, accurate only near the actual next state |
 | hidden K, symp head, 2% kicked states | 0.9645 ± 0.006 | residual off-orbit shape error (4–6e-3) |
 | hidden K, symp head, 10% kicked states (2 seeds) | 0.9718 ± 0.002 | in-context K inference scatter, 1.5e-3 |
+| **hidden K, K bottleneck + decoder fit of K** (2 runs, with/without kicks) | **0.97167** (34/55 within 4e-5) | decoder error 2–5e-5 |
 | **K given, symp head** (with or without kicks) | **0.97153 ± 1e-4** (kicks), 0.9716 ± 2e-4 (none) | 1e-4 map error |
 | K given or kicked, circ head (not area-preserving) | 3/5 is right; orbits of period ≥ 13 mostly not found | dissipation / non-symplectic error |
 | reservoir computer, K given, closed loop | 0.980 | biased toward regularity |
@@ -46,16 +47,94 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
    map.
 
 **Open threads / suggested next steps**
-- **Hidden-K precision.** 3× more steps lowers the K-inference floor only 1.5× (1.5e-3 → 1.0e-3), and K_c^θ
-  (0.9721 ± 0.0019) stays at the ±2e-3 level. A 6× larger model at equal steps (d256, 4.8M params) changes
-  essentially nothing (K_eff scatter 1.4e-3). The bottleneck is optimisation and data, not capacity. Next: an
-  explicit K bottleneck, or a sharper inference objective.
+- **Hidden-K precision: solved by the K bottleneck** (see the 2026-12-15 entry). The transformer is limited
+  by its amortised K estimate, which stays at 1e-3 whatever the size, steps or supervision. Fitting the
+  model's own learned decoder to the context transitions gives K to ~1e-6 and the K-given-level Greene
+  thresholds, with or without kicks. Open: can the encoder learn the algebraic inversion K = Δp/sin q itself,
+  for example through an increment input or iterative refinement layers?
 - **Critical scaling.** Done out to 144/233 (see the 2026-12-15 entry): each context has a constant offset
   δK(c), with spread 1.4e-4, and K_c^θ = 0.97170 ± 0.00014. Next would be the self-similar orbit scaling.
 - **Penalty instead of architecture.** Can a symplecticity penalty, ‖JᵀΩJ − Ω‖ on kicked points, substitute
   for the symp head?
 - **Write-up.** The kick result plus the Greene-as-probe framing is the paper-shaped contribution, relative to
   the parameter-aware reservoir-computing literature (Kong, Patel & Ott, Zhang et al.).
+
+---
+
+## 2026-12-15: K bottleneck: the learned map becomes a one-parameter family, and hidden K reaches K-given precision
+
+**Architecture** (`--bottleneck`, symp head, hidden K; `kamgpt/model.py`). The context can reach the map only
+through one scalar.
+- **Encoder.** The transformer reads z_0…z_t and outputs K̂_t and log σ_t. It is trained with the Gaussian NLL
+  ½(K̂_t − K)²/σ_t² + log σ_t.
+- **Decoder.** A 2-layer MLP of one scalar gives the shear coefficients, c = dec(K̂_{t−1}). The map at position
+  t is therefore exactly symplectic, and it depends on the history only through K̂.
+- **Loss.** MSE[F(·; K̂)] + MSE[F(·; K_true)] + NLL.
+- With `--dec_detach` (v2), the K̂ path does not update the decoder.
+- All runs: 0.8M params, 10k steps, lr 1e-3. `BN_TRUE_K=1` evaluates the decoder at the true K.
+  `BN_REFINE=1` replaces K̂ by K* = argmin_K Σ_t |dec_K(z_t) − z_{t+1}|² over the context: Gauss–Newton from
+  K̂, using only the learned decoder, never the true map.
+
+**v1 (decoder trained end to end through K̂).**
+- Every threshold is offset by about ±2e-3: +2.2e-3 without kicks, −1.9e-3 with kicks, constant from 5/8 to
+  34/55.
+- The decoder's grid error rms|dec(K) − T_K| is 3–9e-4.
+- Cause: early positions, where the median |K̂_1 − K| is 0.09, dominate the decoder gradient. The decoder then
+  learns a blurred E[T_K | K̂] instead of T_K.
+
+**v2 (`--dec_detach`).**
+
+| | hidden K, kicks (10k) | bottleneck, no kicks | bottleneck, kicks |
+|---|---|---|---|
+| late MSE rot / isl / chaos | 3.6 / 9.8 / 3.1e-6 | 1.6 / 4.8 / 13.8e-6 | 2.5 / 39 / 1.4e-6 |
+| decoder rms\|dec(K) − T_K\| (grid, K = 0.5–1.4) | — | 1.0–3.4e-5 | 2.4–8.3e-5 |
+| encoder: median \|K̂ − K\| at L = 8 / 64 / 127 | 3.8 / 1.2 / 1.3e-3 (K_eff) | 6.2 / 1.5 / 1.1e-3 | 2.8 / 1.0 / 1.2e-3 |
+| decoder fit: median \|K* − K\| at L = 2 / 8 / 127 | — | <1e-5 / ~1e-6 / ~1e-6 | 7e-6 / 1.5e-6 / 1.2e-6 |
+| K_eff − K across Greene contexts, encoder | 0.000 ± 0.0015 | +0.0001 ± 0.0026 | −0.0001 ± 0.0013 |
+| K_eff − K across Greene contexts, decoder fit | — | 0.0000 ± 0.000002 | 0.0000 ± 0.000001 |
+| off-orbit error at K = 0.97, r = 0 → 1.8 | 1.5 → 1.9e-3 | 1.2 → 1.0e-3 (flat) | 0.4 → 0.3e-3 (flat) |
+
+**Greene thresholds with K fitted by the decoder.** Both models give, for 3/5 through 34/55:
+
+K_n^θ − K_n = +6, +6, +6, +6, +5, +4 (×1e-5), each ± 1e-5.
+
+- Extrapolating 21/34 → 34/55 with ratio 2.6 gives **K_c^θ = 0.97167 (no kicks) and 0.97167 (kicks)**, against
+  the true 0.971635.
+- That is better than the K-given transformer (0.97153) and about 60× more precise than the best earlier
+  hidden-K model (0.9721 ± 0.0019 at 30k steps).
+- Periodic orbits are found for 120–130 of 130 (K, context) pairs at every period.
+
+**Reading.**
+1. **The local-chart pathology disappears without kicks.**
+   - The old no-kick hidden-K model's error grows from 1e-3 at the orbit to 6e-2 one unit away. Its K_c^θ was
+     ≈ 0.77.
+   - The bottleneck model's error is *flat* in r. It is a pure K offset, because the map cannot depend on the
+     history except through K̂.
+   - Kicks were needed only because an unconstrained transformer can use the history as a shortcut. Removing the
+     shortcut architecturally does the same job.
+2. **Map and inference separate exactly.**
+   - Expressed in K_eff, the Greene thresholds of the encoder path, the true-K readout and the refined path are
+     identical. The learned maps form a one-parameter family dec(·), exactly like T_K. Context only selects a
+     point on it.
+   - The decoder alone gets every golden threshold to ≤ 6e-5.
+3. **The amortised encoder is the bottleneck, at about 1e-3, and supervision did not fix it.**
+   - Direct NLL supervision of K̂ leaves the scatter where kicks, 3× steps or 6× parameters left it.
+   - Yet the data identify K exactly from one transition. The decoder fit achieves this: |K* − K| < 1e-5 already
+     at L = 2.
+   - The encoder learns a smooth statistical estimate, not the algebraic inversion K = Δp / sin q. Island orbits
+     with sin q ≈ const are its worst cases, where errors of 0.03–0.4 persist to L = 127.
+   - The learned model nevertheless *contains* everything needed. One scalar optimisation of its own decoder over
+     the context, which is in-context system identification, recovers K to 1e-6.
+4. **Bottom line for the project question.** A transformer trained on raw orbits, with K hidden, yields a map
+   whose last-KAM-torus threshold matches the true K_c to 4e-5, provided:
+   - the architecture is exactly symplectic;
+   - the context is forced through a parameter bottleneck;
+   - K is read out by fitting the learned map rather than by the amortised guess.
+
+Figure: `figs/bottleneck.png`:
+- (a) K inference versus L;
+- (b) off-orbit error versus distance from the actual next state;
+- (c) Greene thresholds: old hidden-K (30k), bottleneck plus decoder fit, K-given.
 
 ---
 
