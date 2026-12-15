@@ -47,13 +47,64 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
 
 **Open threads / suggested next steps**
 - **Hidden-K precision.** 3× more steps lowers the K-inference floor only 1.5× (1.5e-3 → 1.0e-3), and K_c^θ
-  (0.9721 ± 0.0019) stays at the ±2e-3 level. Try a bigger model, or an explicit K bottleneck.
+  (0.9721 ± 0.0019) stays at the ±2e-3 level. A 6× larger model at equal steps (d256, 4.8M params) changes
+  essentially nothing (K_eff scatter 1.4e-3). The bottleneck is optimisation and data, not capacity. Next: an
+  explicit K bottleneck, or a sharper inference objective.
 - **Critical scaling.** Done out to 144/233 (see the 2026-12-15 entry): each context has a constant offset
   δK(c), with spread 1.4e-4, and K_c^θ = 0.97170 ± 0.00014. Next would be the self-similar orbit scaling.
 - **Penalty instead of architecture.** Can a symplecticity penalty, ‖JᵀΩJ − Ω‖ on kicked points, substitute
   for the symp head?
 - **Write-up.** The kick result plus the Greene-as-probe framing is the paper-shaped contribution, relative to
   the parameter-aware reservoir-computing literature (Kong, Patel & Ott, Zhang et al.).
+
+---
+
+## 2026-12-15: 6× larger model (d256, 4.8M params) at equal steps: capacity is not the bottleneck
+
+`cont_symp_kick_hiddenK_d256` uses the recipe of `cont_symp_kick_hiddenK`: symp head, hidden K, 10% kicks of
+size 0.3, 10k OneCycle steps, lr 1e-3. The only change is d = 256 with 6 layers (4.8M params, against 0.8M).
+Training was resumed once, from step 7500.
+
+| | d128, 10k | **d256, 10k** | d128, 30k |
+|---|---|---|---|
+| params | 0.8M | 4.8M | 0.8M |
+| late MSE rot / isl / chaos | 3.6 / 9.8 / 3.1e-6 | 2.9 / 5.2 / 2.1e-6 | 1.3 / 1.6 / 0.8e-6 |
+| K_eff − K (Greene contexts) | −0.0002 ± 0.0015 | −0.0005 ± 0.0014 | −0.0003 ± 0.0010 |
+| median \|K_eff − K\|, L = 8 / 16 / 64 | 3.8 / 1.7 / 1.2e-3 | 2.9 / 1.4 / 1.1e-3 | 1.6 / 1.2 / 0.9e-3 |
+| shape error, L = 64 / 127 | 2.7 / 2.3e-3 | 2.2 / 1.8e-3 | 1.6 / 1.3e-3 |
+| off-orbit (local-chart) error | 1.3–2.6e-3 | 0.8–2.3e-3 | 0.4–1.5e-3 |
+
+**Greene thresholds**, loglin estimator, 5 contexts per K:
+
+| m/n | true K_n | d256 K_n^θ |
+|---|---|---|
+| 3/5 | 0.9779 | 0.9787 ± 0.0020 |
+| 5/8 | 0.9690 | 0.9725 (fit degenerate, ±0.04) |
+| 8/13 | 0.9726 | 0.9741 ± 0.0044 |
+| 13/21 | 0.9712 | 0.9722 ± 0.0062 |
+| 21/34 | 0.9718 | 0.9727 ± 0.0071 |
+| 34/55 | 0.9716 | 0.9716 ± 0.0037 |
+
+- **K_c^θ ≈ 0.9719 ± 0.004**, extrapolating 21/34 → 34/55 with ratio 2.6.
+- Periodic orbits are found for 95–100% of (K, context) pairs, up to 34/55.
+- The thresholds are biased high by about +1e-3. This matches the K_eff bias of −5e-4: the learned map is
+  slightly "less nonlinear" than the K it is fed.
+
+**Reading.**
+- 6× the parameters at fixed steps buys about 1.3–1.8× on every metric.
+- 3× the steps at fixed size buys 2–4×, at half the compute of the d256 run.
+- The K-inference curve of d256 (`figs/kinference.png`, olive) lies on top of the 10k d128 curve. The 30k curve
+  (grey) is clearly lower.
+- So the hidden-K precision is limited by optimisation and data (how many distinct K's and contexts the model
+  sees), not by capacity.
+- Caveat: lr and warmup were not retuned for the wider model. With 10k steps it may simply be undertrained.
+- Next candidates:
+  - an explicit K bottleneck: predict K̂ from the context, then condition the map on K̂, with an auxiliary loss
+    on K̂;
+  - more K values per batch;
+  - a longer d256 run, to see whether the two axes combine.
+
+Figures: `figs/greene_cont_symp_kick_hiddenK_d256.png`, `figs/kinference.png`, `figs/local_chart.png`.
 
 ---
 
