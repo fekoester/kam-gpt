@@ -55,6 +55,10 @@ class OrbitGPT(nn.Module):
         #              b_s = softplus(.) >= 0 read from the residual stream. This is the posterior mean of a Bayesian
         #              linear regression with sufficient statistics (a, b): exact least squares if a = dp sin q,
         #              b = sin^2 q. The only division is the final ratio, done exactly; sigma ~ (lam0 + sum b)^(-1/2).
+        #   khead='local': the same ratio readout, but a_s, b_s come from a per-token MLP of the single transition
+        #              (z_{s-1}, z_s) only -- no attention, the transformer is not used. The sums cannot telescope
+        #              (a running estimate written back as differences), so the only way to fit K is a genuine
+        #              learned sufficient statistic: in-context regression with learned features.
         self.enc_trans, self.khead = enc_trans, khead
         if enc_trans or khead != 'direct':
             assert bottleneck
@@ -92,7 +96,12 @@ class OrbitGPT(nn.Module):
             assert head == 'symp' and not use_K
             self.Khead = nn.Linear(d, 2)
             nn.init.zeros_(self.Khead.weight); nn.init.zeros_(self.Khead.bias)
-            if khead == 'ratio':   # outputs (u, beta): b = softplus(beta), a = b + u  (so K_hat starts at K0 = 1)
+            if khead == 'local':
+                nin = 8 * n_freq + 2
+                self.loc = nn.Sequential(nn.Linear(nin, 128), nn.GELU(), nn.Linear(128, 128), nn.GELU(),
+                                         nn.Linear(128, 2))
+                nn.init.zeros_(self.loc[-1].weight); nn.init.zeros_(self.loc[-1].bias)
+            if khead in ('ratio', 'local'):   # outputs (u, beta): b = softplus(beta), a = b + u  (so K_hat starts at K0 = 1)
                 self.K0 = nn.Parameter(torch.tensor(1.0))
                 self.lam0_raw = nn.Parameter(torch.tensor(0.5413))   # softplus -> 1.0
                 self.ls0 = nn.Parameter(torch.tensor(-1.0))
@@ -116,22 +125,36 @@ class OrbitGPT(nn.Module):
             x = x + self.Kemb(K.view(-1, 1, 1).to(x.dtype))
         return x
 
+    def encode(self, z):
+        """Bottleneck encoder: per-position (K_hat, log sigma), each from z_0..z_t, shape (B, T)."""
+        if getattr(self, 'khead', 'direct') == 'local':
+            prev = torch.cat([z[:, :1], z[:, :-1]], 1)
+            dz = torch.remainder(z - prev + math.pi, 2 * math.pi) - math.pi
+            o = self.loc(torch.cat([fourier_features(prev, self.n_freq), fourier_features(z, self.n_freq), dz], -1))
+            return self._ratio(o, mask=(torch.arange(z.shape[1], device=z.device) > 0).to(o.dtype))  # none at t=0
+        x = self.embed(z)
+        for blk in self.blocks:
+            x = blk(x)
+        return self.K_hat(x)
+
+    def _ratio(self, o, mask=None):
+        b = F.softplus(o[..., 1]); a = b + o[..., 0]
+        if mask is not None:
+            a, b = a * mask, b * mask
+        lam0 = F.softplus(self.lam0_raw)
+        den = lam0 + torch.cumsum(b, -1)
+        Kh = (lam0 * self.K0 + torch.cumsum(a, -1)) / den
+        return Kh, (self.ls0 - 0.5 * torch.log(den)).clamp(-12.0, 2.0)
+
     def K_hat(self, x):
         """Bottleneck encoder readout from the residual stream x (B, T, d): per-position K_hat and log sigma (B, T)."""
         o = self.Khead(self.lnf(x))
         if getattr(self, 'khead', 'direct') == 'ratio':
-            b = F.softplus(o[..., 1]); a = b + o[..., 0]
-            lam0 = F.softplus(self.lam0_raw)
-            den = lam0 + torch.cumsum(b, -1)
-            Kh = (lam0 * self.K0 + torch.cumsum(a, -1)) / den
-            return Kh, (self.ls0 - 0.5 * torch.log(den)).clamp(-12.0, 2.0)
+            return self._ratio(o)
         return 1.0 + o[..., 0], o[..., 1].clamp(-12.0, 2.0)
 
     def _forward_bn(self, z, K=None, return_K=False):
-        x = self.embed(z)
-        for blk in self.blocks:
-            x = blk(x)
-        Kh, ls = self.K_hat(x)                                           # (B, T): estimate from z_0..z_t
+        Kh, ls = self.encode(z)                                          # (B, T): estimate from z_0..z_t
         Km = torch.cat([self.K_prior.expand(z.shape[0], 1), Kh[:, :-1]], 1) if K is None \
             else K.view(-1, 1).to(z.dtype).expand(z.shape[0], z.shape[1])
         c = self.dec(Km[..., None])
@@ -141,10 +164,7 @@ class OrbitGPT(nn.Module):
     def train_outputs(self, z, K, detach_dec=False):
         """Bottleneck training pass: increments with the decoder at K_hat (end to end) and at the true K, plus
         the per-position estimate (K_hat, log sigma)."""
-        x = self.embed(z)
-        for blk in self.blocks:
-            x = blk(x)
-        Kh, ls = self.K_hat(x)
+        Kh, ls = self.encode(z)
         Km = torch.cat([self.K_prior.expand(z.shape[0], 1), Kh[:, :-1]], 1)
         Kt = K.view(-1, 1).to(z.dtype).expand(z.shape[0], z.shape[1])
         sh = (*z.shape[:2], self.n_shear, 2, 2, self.n_mode)
@@ -159,10 +179,7 @@ class OrbitGPT(nn.Module):
         """symp head: shear coefficients for a free point at position L = len(ctx), shape (1, n_shear, 2, 2, n_mode)."""
         if self.bottleneck:
             if K is None:
-                x = self.embed(ctx)
-                for blk in self.blocks:
-                    x = blk(x)
-                K = self.K_hat(x)[0][:, -1]
+                K = self.encode(ctx)[0][:, -1]
             return self.dec(K.view(1, 1).to(ctx.dtype)).view(1, self.n_shear, 2, 2, self.n_mode)
         x = self.embed(ctx, K)
         for blk in self.blocks:

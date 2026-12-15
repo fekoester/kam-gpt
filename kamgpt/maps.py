@@ -34,10 +34,7 @@ def refine_K(model, ctx, iters=8):
     import math
     z = torch.as_tensor(np.mod(ctx, 2 * np.pi), dtype=torch.float64)[None]
     with torch.no_grad():
-        x = model.embed(z)
-        for blk in model.blocks:
-            x = blk(x)
-        K = model.K_hat(x)[0][:, -1].reshape(())
+        K = model.encode(z)[0][:, -1].reshape(())
     if z.shape[1] < 2:
         return float(K)
     zi, tgt = z[0, :-1], torch.remainder(z[0, 1:] - z[0, :-1] + math.pi, 2 * math.pi) - math.pi

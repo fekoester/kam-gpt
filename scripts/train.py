@@ -38,7 +38,7 @@ ap.add_argument('--dec_detach', action='store_true',
                 help='bottleneck: the K_hat path does not train the decoder (otherwise early, uncertain positions '
                      'blur the decoder towards E[T_K | K_hat])')
 ap.add_argument('--enc_trans', action='store_true', help='bottleneck: transition (previous state, increment) inputs')
-ap.add_argument('--khead', default='direct', choices=['direct', 'ratio'], help='bottleneck: K readout')
+ap.add_argument('--khead', default='direct', choices=['direct', 'ratio', 'local'], help='bottleneck: K readout')
 ap.add_argument('--k_weight', type=float, default=1.0, help='bottleneck: weight of the Gaussian NLL on K_hat')
 ap.add_argument('--eval_every', type=int, default=500)
 ap.add_argument('--threads', type=int, default=4)

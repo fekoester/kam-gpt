@@ -91,18 +91,19 @@ def test_bottleneck_detach_dec():
 
 
 def test_encoder_variants():
-    """enc_trans / ratio head: causal (K_hat_t unchanged by later points), paths agree, ratio head starts at K0."""
+    """enc_trans / ratio / local heads: causal (K_hat_t unchanged by later points), paths agree, ratio head starts at K0."""
     import numpy as np
     from kamgpt.learned_map import LearnedMap
-    for et, kh in [(True, 'direct'), (False, 'ratio'), (True, 'ratio')]:
+    for et, kh in [(True, 'direct'), (False, 'ratio'), (True, 'ratio'), (False, 'local')]:
         torch.manual_seed(0)
         m = OrbitGPT(d=32, n_layer=2, n_head=2, T=40, use_K=False, head='symp', bottleneck=True, d_dec=16,
                      enc_trans=et, khead=kh).double()
         z = torch.rand(2, 30, 2, dtype=torch.float64) * 6.28
-        if kh == 'ratio':
+        if kh in ('ratio', 'local'):
             assert torch.allclose(m._forward_bn(z, None, return_K=True)[1], torch.ones(2, 30, dtype=torch.float64))
         with torch.no_grad():
-            for p in [m.Khead.weight, m.dec[-1].weight] + ([m.trans.weight] if et else []):
+            for p in [m.Khead.weight, m.dec[-1].weight] + ([m.trans.weight] if et else []) + \
+                     ([m.loc[-1].weight] if kh == 'local' else []):
                 p.normal_(0, 0.2)
         _, Kh, _ = m._forward_bn(z, None, return_K=True)
         z2 = z.clone(); z2[:, 20:] = torch.rand(2, 10, 2, dtype=torch.float64) * 6.28
@@ -112,3 +113,22 @@ def test_encoder_variants():
         lm = LearnedMap(m, ctx); q = torch.rand(20, 2, dtype=torch.float64) * 6.28
         fast = lm.F(q); lm.coef = None
         assert torch.allclose(fast, lm.F(q), atol=1e-12)
+
+
+def test_local_head_is_least_squares():
+    """local head with the ideal statistics a = dp sin q_prev, b = sin^2 q_prev recovers K exactly from 2 points."""
+    import math
+    import numpy as np
+    from kamgpt.stdmap import orbits
+    m = OrbitGPT(d=32, n_layer=1, n_head=2, T=40, use_K=False, head='symp', bottleneck=True, d_dec=16,
+                 khead='local').double()
+    z = torch.tensor(orbits(np.array([0.7]), np.array([2.1]), np.array([0.83]), 6))
+    prev = z[:, :-1]; dp = z[:, 1:, 1] - z[:, :-1, 1]
+    b = torch.sin(prev[..., 0]) ** 2; a = dp * torch.sin(prev[..., 0])
+    # feed (u, beta) = (a - b, softplus^-1(b)) with lam0 -> 0
+    o = torch.stack([a - b, torch.log(torch.expm1(b))], -1)
+    o = torch.cat([torch.zeros(1, 1, 2, dtype=o.dtype), o], 1)
+    with torch.no_grad():
+        m.lam0_raw.fill_(-40.0)
+    Kh, _ = m._ratio(o, mask=(torch.arange(6) > 0).double())
+    assert torch.allclose(Kh[:, 1:], torch.full((1, 5), 0.83, dtype=torch.float64), atol=1e-12)
