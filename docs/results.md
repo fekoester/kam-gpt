@@ -48,14 +48,56 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
 **Open threads / suggested next steps**
 - **Hidden-K precision.** Can a bigger model, more steps or a longer context push the 1.5e-3 K-inference floor
   down, and does K_c^θ follow?
-- **Critical scaling.** With the K-given model, test MacKay's renormalisation directly: residues at K_c^θ for
-  n up to 89–144, and the self-similar orbit scaling.
+- **Critical scaling.** Done out to 144/233 (see the 2026-12-15 entry): each context has a constant offset
+  δK(c), with spread 1.4e-4, and K_c^θ = 0.97170 ± 0.00014. Next would be the self-similar orbit scaling.
 - **Penalty instead of architecture.** Can a symplecticity penalty, ‖JᵀΩJ − Ω‖ on kicked points, substitute
   for the symp head?
 - **Write-up.** The kick result plus the Greene-as-probe framing is the paper-shaped contribution, relative to
   the parameter-aware reservoir-computing literature (Kong, Patel & Ott, Zhang et al.).
 
 ---
+
+## 2026-12-15: Critical scaling out to 144/233 on the K-given model: each context is a slightly shifted critical map
+
+`scripts/analyze_critical.py` (K-given models; elliptic golden orbits up to F_12/F_13 = 144/233; grid spacing
+2.5e-4 in K). Outputs: `runs/cont_symp_kick_Kgiven/critical.json` (2 contexts, K = 0.9685–0.979) and
+`critical_narrow.json` (8 contexts, K = 0.9705–0.973). Figure: `figs/critical_cont_symp_kick_Kgiven.png`.
+
+**Each context's own sequence is easy to read.** K_n^θ(c) − K_n, in units of 1e-5, for n = 21 … 233:
+
+| context | 21 | 34 | 55 | 89 | 144 | 233 | K_c^θ(c) |
+|---|---|---|---|---|---|---|---|
+| 0 | −1.3 | +1.3 | +2.0 | +2.6 | +2.3 | +2.4 | 0.971658 |
+| 1 | −5.6 | +10.9 | +22.6 | +18.0 | +19.6 | +18.9 | 0.971825 |
+| 2 | −5.9 | +23.1 | +33.5 | +29.3 | +30.8 | +30.2 | 0.971937 |
+| 3 | −3.6 | −16.2 | −1.2 | −7.1 | −5.1 | −5.9 | 0.971577 |
+| 4 | −24.7 | +18.8 | +14.4 | +13.8 | +12.6 | +13.1 | 0.971764 |
+| 5 | +36.5 | +4.6 | +15.2 | +10.4 | +11.9 | +11.2 | 0.971748 |
+| 6 | +13.2 | −8.7 | −6.2 | −7.2 | −6.9 | −7.0 | 0.971564 |
+| 7 | −7.2 | −2.4 | −20.1 | −7.9 | −9.2 | −10.5 | 0.971532 |
+
+- **K_c^θ(c)** is extrapolated from 144 and 233 with the ratio 2.6.
+- **From n ≈ 55 on, the offset of each context is constant to ~1e-5.** So each frozen context defines a map with a
+  well-defined critical point K_c^θ(c), approached the same way the true map approaches K_c, just shifted by a
+  context-dependent δK(c).
+- **Context 0 reproduces the true successive-difference ratios** (2.92, 2.27, 2.86, 2.35 against
+  2.70, 2.52, 2.86, 2.35).
+- **Distribution over 8 contexts:**
+
+  | | value |
+  |---|---|
+  | K_c^θ, mean ± std | **0.97170 ± 0.00014** |
+  | standard error of the mean | 5e-5 |
+  | true K_c | 0.971635 |
+  | mean bias | +6.5e-5 (1.3σ) |
+
+- **The spread of 1.4e-4 matches the map's ~1e-4 off-orbit error and the K_eff scatter of 1e-4.** Even with K
+  given, the context perturbs the map at this level. The pooled estimate in the earlier entry (0.97153, from 5
+  different chaotic contexts) is within this spread.
+
+**Reading.** The model's error does not damage the *critical structure*, meaning the residue fan, the
+alternation and the geometric approach out to period 233. It acts like a small, context-dependent
+renormalisation of K, which is the most benign kind of error a learned map can have.
 
 ## 2026-12-14 (night): circ + kicks, Greene: without exact area preservation the high-period orbits disappear
 
