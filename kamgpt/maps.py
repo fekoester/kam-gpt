@@ -37,7 +37,7 @@ def refine_K(model, ctx, iters=8):
         x = model.embed(z)
         for blk in model.blocks:
             x = blk(x)
-        K = model.K_hat(x[:, -1])[0].reshape(())
+        K = model.K_hat(x)[0][:, -1].reshape(())
     if z.shape[1] < 2:
         return float(K)
     zi, tgt = z[0, :-1], torch.remainder(z[0, 1:] - z[0, :-1] + math.pi, 2 * math.pi) - math.pi

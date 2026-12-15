@@ -42,12 +42,23 @@ class Block(nn.Module):
 
 class OrbitGPT(nn.Module):
     def __init__(self, nb=32, d=128, n_layer=4, n_head=4, T=128, n_freq=4, use_K=True, head='cat',
-                 bottleneck=False, d_dec=64):
+                 bottleneck=False, d_dec=64, enc_trans=False, khead='direct'):
         super().__init__()
         self.cfg = dict(nb=nb, d=d, n_layer=n_layer, n_head=n_head, T=T, n_freq=n_freq, use_K=use_K, head=head)
         if bottleneck:
             self.cfg.update(bottleneck=True, d_dec=d_dec)
         self.bottleneck = bottleneck
+        # encoder variants (bottleneck only):
+        #   enc_trans: each token also gets the previous state and the wrapped increment z_t - z_{t-1} as inputs,
+        #              so a transition is visible to one token without an attention hop
+        #   khead='ratio': K_hat_t = (lam0 K0 + sum_{s<=t} a_s) / (lam0 + sum_{s<=t} b_s), with per-token a_s and
+        #              b_s = softplus(.) >= 0 read from the residual stream. This is the posterior mean of a Bayesian
+        #              linear regression with sufficient statistics (a, b): exact least squares if a = dp sin q,
+        #              b = sin^2 q. The only division is the final ratio, done exactly; sigma ~ (lam0 + sum b)^(-1/2).
+        self.enc_trans, self.khead = enc_trans, khead
+        if enc_trans or khead != 'direct':
+            assert bottleneck
+            self.cfg.update(enc_trans=enc_trans, khead=khead)
         self.head_type = head
         self.n_freq, self.use_K, self.nb = n_freq, use_K, nb
         self.inp = nn.Linear(4 * n_freq, d)
@@ -81,6 +92,13 @@ class OrbitGPT(nn.Module):
             assert head == 'symp' and not use_K
             self.Khead = nn.Linear(d, 2)
             nn.init.zeros_(self.Khead.weight); nn.init.zeros_(self.Khead.bias)
+            if khead == 'ratio':   # outputs (u, beta): b = softplus(beta), a = b + u  (so K_hat starts at K0 = 1)
+                self.K0 = nn.Parameter(torch.tensor(1.0))
+                self.lam0_raw = nn.Parameter(torch.tensor(0.5413))   # softplus -> 1.0
+                self.ls0 = nn.Parameter(torch.tensor(-1.0))
+            if enc_trans:
+                self.trans = nn.Linear(4 * n_freq + 3, d)
+                nn.init.zeros_(self.trans.weight); nn.init.zeros_(self.trans.bias)
             self.K_prior = nn.Parameter(torch.tensor(1.0))
             self.dec = nn.Sequential(nn.Linear(1, d_dec), nn.GELU(), nn.Linear(d_dec, d_dec), nn.GELU(),
                                      nn.Linear(d_dec, n_out))
@@ -89,13 +107,24 @@ class OrbitGPT(nn.Module):
 
     def embed(self, z, K=None):
         x = self.inp(fourier_features(z, self.n_freq)) + self.pos[: z.shape[1]]
+        if getattr(self, 'enc_trans', False):
+            prev = torch.cat([z[:, :1], z[:, :-1]], 1)
+            dz = torch.remainder(z - prev + math.pi, 2 * math.pi) - math.pi
+            mask = torch.ones_like(z[..., :1]); mask[:, 0] = 0
+            x = x + self.trans(torch.cat([fourier_features(prev, self.n_freq) * mask, dz * mask, mask], -1))
         if self.use_K:
             x = x + self.Kemb(K.view(-1, 1, 1).to(x.dtype))
         return x
 
     def K_hat(self, x):
-        """Bottleneck encoder readout from the residual stream x (..., d): K_hat and log sigma."""
+        """Bottleneck encoder readout from the residual stream x (B, T, d): per-position K_hat and log sigma (B, T)."""
         o = self.Khead(self.lnf(x))
+        if getattr(self, 'khead', 'direct') == 'ratio':
+            b = F.softplus(o[..., 1]); a = b + o[..., 0]
+            lam0 = F.softplus(self.lam0_raw)
+            den = lam0 + torch.cumsum(b, -1)
+            Kh = (lam0 * self.K0 + torch.cumsum(a, -1)) / den
+            return Kh, (self.ls0 - 0.5 * torch.log(den)).clamp(-12.0, 2.0)
         return 1.0 + o[..., 0], o[..., 1].clamp(-12.0, 2.0)
 
     def _forward_bn(self, z, K=None, return_K=False):
@@ -133,7 +162,7 @@ class OrbitGPT(nn.Module):
                 x = self.embed(ctx)
                 for blk in self.blocks:
                     x = blk(x)
-                K = self.K_hat(x[:, -1])[0]
+                K = self.K_hat(x)[0][:, -1]
             return self.dec(K.view(1, 1).to(ctx.dtype)).view(1, self.n_shear, 2, 2, self.n_mode)
         x = self.embed(ctx, K)
         for blk in self.blocks:

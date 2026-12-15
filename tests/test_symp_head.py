@@ -65,7 +65,7 @@ def test_bottleneck_paths_agree():
     assert torch.allclose(fast, slow, atol=1e-12)
     # same K_hat -> same map, whatever the context
     seq = torch.as_tensor(ctx, dtype=torch.float64)[None]
-    Kh = m.K_hat(m.blocks[-1](m.blocks[0](m.embed(seq)))[:, -1])[0]
+    Kh = m.K_hat(m.blocks[-1](m.blocks[0](m.embed(seq))))[0][:, -1]
     lmK = LearnedMap(m, ctx[:5], K=float(Kh))
     assert torch.allclose(lmK.F(z), fast, atol=1e-12)
     assert np.abs(LearnedMap(m, ctx).logdet_field(12)).max() < 1e-9
@@ -87,3 +87,28 @@ def test_bottleneck_detach_dec():
     assert m.Khead.weight.grad.abs().max() > 0
     oh2, _, _, _ = m.train_outputs(z, K)
     assert torch.allclose(oh, oh2)
+
+
+
+def test_encoder_variants():
+    """enc_trans / ratio head: causal (K_hat_t unchanged by later points), paths agree, ratio head starts at K0."""
+    import numpy as np
+    from kamgpt.learned_map import LearnedMap
+    for et, kh in [(True, 'direct'), (False, 'ratio'), (True, 'ratio')]:
+        torch.manual_seed(0)
+        m = OrbitGPT(d=32, n_layer=2, n_head=2, T=40, use_K=False, head='symp', bottleneck=True, d_dec=16,
+                     enc_trans=et, khead=kh).double()
+        z = torch.rand(2, 30, 2, dtype=torch.float64) * 6.28
+        if kh == 'ratio':
+            assert torch.allclose(m._forward_bn(z, None, return_K=True)[1], torch.ones(2, 30, dtype=torch.float64))
+        with torch.no_grad():
+            for p in [m.Khead.weight, m.dec[-1].weight] + ([m.trans.weight] if et else []):
+                p.normal_(0, 0.2)
+        _, Kh, _ = m._forward_bn(z, None, return_K=True)
+        z2 = z.clone(); z2[:, 20:] = torch.rand(2, 10, 2, dtype=torch.float64) * 6.28
+        _, Kh2, _ = m._forward_bn(z2, None, return_K=True)
+        assert torch.allclose(Kh[:, :20], Kh2[:, :20], atol=1e-12) and not torch.allclose(Kh[:, 20:], Kh2[:, 20:])
+        ctx = z[0].numpy()
+        lm = LearnedMap(m, ctx); q = torch.rand(20, 2, dtype=torch.float64) * 6.28
+        fast = lm.F(q); lm.coef = None
+        assert torch.allclose(fast, lm.F(q), atol=1e-12)
