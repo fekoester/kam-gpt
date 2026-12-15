@@ -134,7 +134,11 @@ MLP is trained *directly* on the ideal statistics (Δp sin q_{s−1}, sin² q_{s
 - Anatomy: corr(b, sin² q) = 0.93 and b ≈ 7.1·sin² q. The per-token error is 0.4%, down from 2.5%. The
   L = 127 error (1.09e-4) equals the per-orbit-bias scale exactly, as the invariant-measure argument predicts.
 - The decoder sharpens too. The decoder fit of K now gives 1.3e-7, and the late-orbit map MSE is 3–35e-8.
-- Running overnight: d_loc 512 at 100k steps, and d_loc 128 at 300k steps.
+- Width does not matter. A d_loc 512 run tracks d_loc 128 at matched steps: median abs(K̂−K) at L = 127 is
+  1.5e-3 against 1.6e-3 at step 40k, on the same one-cycle schedule. The run was stopped by the session's 2 h
+  job limit at step 49.6k; resume it from runs/cont_symp_bnd_local512_100k_hiddenK/ckpt.pt (step 45k). The
+  precision is limited by optimisation steps, not by the capacity of the statistic network.
+- A d_loc 128 run at 300k steps is running to test the steps^(−0.75) scaling (resumable from its checkpoint).
 
 Figure: `figs/encoder.png` (`scripts/fig_encoder.py`):
 - (a) K inference vs L;
