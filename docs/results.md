@@ -52,8 +52,9 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
   model's own learned decoder to the context transitions gives K to ~1e-6 and the K-given-level Greene
   thresholds, with or without kicks. Encoder improvements (2026-12-15 evening entry): transition inputs and an
   exact least-squares readout do not help the transformer, because its attention-based estimate bypasses them.
-  A per-transition statistic with no attention halves the error (6e-4) and learns the LS weighting. The
-  remaining floor is the invariant-measure average of the statistic's approximation error.
+  A per-transition statistic with no attention learns the LS weighting: 6e-4 at 10k steps, 1.1e-4 at 100k
+  (10× the transformer). The remaining floor is the invariant-measure average of the statistic's
+  approximation error.
 - **Critical scaling.** Done out to 144/233 (see the 2026-12-15 entry): each context has a constant offset
   δK(c), with spread 1.4e-4, and K_c^θ = 0.97170 ± 0.00014. Next would be the self-similar orbit scaling.
 - **Penalty instead of architecture.** Can a symplecticity penalty, ‖JᵀΩJ − Ω‖ on kicked points, substitute
@@ -85,6 +86,8 @@ The amortised encoder K̂ stays at ~1e-3. Can a better encoder close that gap?
 | transition inputs + ratio head | 0.08 / 1.4e-2 / 2.8e-3 / 1.6e-3 | 2.7e-3 (1.5e-3) | 2.5 / 3.2 / 8.9 e-6 |
 | **local per-transition statistic** | **0.034 / 3.7e-3 / 1.2e-3 / 6.4e-4** | **1.3e-3 (7.6e-4)** | **0.66 / 2.1 / 0.74 e-6** |
 | local + decoder fit of K (`BN_REFINE`) | 6.5e-6 / 1.9e-6 / 1.4e-6 / 1.3e-6 | — | — |
+| **local, 100k steps** | **4.8e-3 / 7.9e-4 / 1.8e-4 / 1.5e-4** | **3.5e-4 (1.4e-4)** | **0.05 / 0.35 / 0.03 e-6** |
+| local 100k + decoder fit of K | 5.4e-7 / 1.6e-7 / 1.4e-7 / 1.3e-7 | 2.8e-5 (3.8e-5) at the true K | — |
 
 Greene thresholds in K_eff coordinates are the same for every variant: K_n^θ − K_n = +3 to +10 (×1e-5), as
 expected for a one-parameter decoder family. The encoder only decides *which* member of the family a context
@@ -123,8 +126,21 @@ MLP is trained *directly* on the ideal statistics (Δp sin q_{s−1}, sin² q_{s
 - The decoder fit avoids the problem, because its only learned function is the 1-D map K ↦ shear coefficients,
   fitted to 1e-5.
 
-Pending: the local head at 100k steps (d_loc 128 and 512), to see how far the per-transition statistic can be
-pushed by optimisation alone.
+**Longer training: 100k steps (local head, d_loc 128).**
+- The encoder reaches median abs(K̂−K) = 1.1e-4 at L = 127 (EVAL), 10× better than any transformer encoder.
+  At the Greene contexts K_eff − K has median 1.4e-4 and std 3.5e-4, against 1.3e-3 and 2.6e-3 for the
+  transformer. The amortised encoder alone is now close to K-given precision.
+- The precision scales roughly as steps^(−0.75): 6.4e-4 at 10k steps, 1.1e-4 at 100k.
+- Anatomy: corr(b, sin² q) = 0.93 and b ≈ 7.1·sin² q. The per-token error is 0.4%, down from 2.5%. The
+  L = 127 error (1.09e-4) equals the per-orbit-bias scale exactly, as the invariant-measure argument predicts.
+- The decoder sharpens too. The decoder fit of K now gives 1.3e-7, and the late-orbit map MSE is 3–35e-8.
+- Running overnight: d_loc 512 at 100k steps, and d_loc 128 at 300k steps.
+
+Figure: `figs/encoder.png` (`scripts/fig_encoder.py`):
+- (a) K inference vs L;
+- (b) encoder precision during training;
+- (c) the summed statistic Σu against the iid prediction. It telescopes for the transformer and partly
+  averages for the local head.
 
 Code: `kamgpt/model.py` (`OrbitGPT.encode`, `--enc_trans`, `--khead ratio|local`, `--d_loc`). Runs:
 `runs/cont_symp_bnd_{trans,ratio,transratio,local}_hiddenK`. Tests: `test_encoder_variants`,
