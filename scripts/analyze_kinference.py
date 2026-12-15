@@ -66,7 +66,7 @@ def contexts(K, seed):
 jpath = os.path.join(root, 'runs', 'kinference.json')
 allres = json.load(open(jpath)) if os.path.exists(jpath) else {}
 for run in sys.argv[1:]:
-    name = os.path.basename(run.rstrip('/'))
+    name = os.path.basename(run.rstrip('/')) + os.environ.get('KINF_TAG', '')
     make_map, use_K, desc = map_factory(run)
     t0 = time.time()
     rows = []
@@ -92,7 +92,7 @@ for run in sys.argv[1:]:
 json.dump(allres, open(jpath, 'w'))
 
 fig, ax = plt.subplots(1, 3, figsize=(16, 4.6))
-cols = plt.cm.tab10(np.arange(10))
+cols = plt.cm.tab20(np.arange(20))
 for i, (name, R) in enumerate(allres.items()):
     for kk, ls in (('0', ':'), ('1', '--'), ('2', '-')):
         sm = R['summary'][kk]
