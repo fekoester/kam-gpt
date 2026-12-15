@@ -73,3 +73,17 @@ def test_bottleneck_paths_agree():
     zz = torch.rand(3, 20, 2, dtype=torch.float64) * 6.28; K = torch.rand(3, dtype=torch.float64) + 0.5
     oh, ot, _, _ = m.train_outputs(zz, K)
     assert torch.allclose(oh, m(zz), atol=1e-12) and torch.allclose(ot, m(zz, K), atol=1e-12)
+
+
+def test_bottleneck_detach_dec():
+    torch.manual_seed(0)
+    m = OrbitGPT(d=16, n_layer=1, n_head=2, T=10, use_K=False, head='symp', bottleneck=True, d_dec=8)
+    with torch.no_grad():
+        m.Khead.weight.normal_(0, 0.1); m.dec[-1].weight.normal_(0, 0.2)
+    z = torch.rand(2, 10, 2) * 6.28; K = torch.rand(2) + 0.5
+    oh, _, _, _ = m.train_outputs(z, K, detach_dec=True)
+    oh.pow(2).sum().backward()
+    assert all(p.grad is None or p.grad.abs().max() == 0 for p in m.dec.parameters())
+    assert m.Khead.weight.grad.abs().max() > 0
+    oh2, _, _, _ = m.train_outputs(z, K)
+    assert torch.allclose(oh, oh2)

@@ -109,7 +109,7 @@ class OrbitGPT(nn.Module):
         out = self._shears(z, c.view(*c.shape[:2], self.n_shear, 2, 2, self.n_mode))
         return (out, Kh, ls) if return_K else out
 
-    def train_outputs(self, z, K):
+    def train_outputs(self, z, K, detach_dec=False):
         """Bottleneck training pass: increments with the decoder at K_hat (end to end) and at the true K, plus
         the per-position estimate (K_hat, log sigma)."""
         x = self.embed(z)
@@ -119,8 +119,12 @@ class OrbitGPT(nn.Module):
         Km = torch.cat([self.K_prior.expand(z.shape[0], 1), Kh[:, :-1]], 1)
         Kt = K.view(-1, 1).to(z.dtype).expand(z.shape[0], z.shape[1])
         sh = (*z.shape[:2], self.n_shear, 2, 2, self.n_mode)
-        return (self._shears(z, self.dec(Km[..., None]).view(sh)), self._shears(z, self.dec(Kt[..., None]).view(sh)),
-                Kh, ls)
+        if detach_dec:  # the K_hat path trains the encoder only; the decoder learns from the true K alone
+            dec_hat = torch.func.functional_call(self.dec, {k: v.detach() for k, v in self.dec.named_parameters()},
+                                                 (Km[..., None],))
+        else:
+            dec_hat = self.dec(Km[..., None])
+        return (self._shears(z, dec_hat.view(sh)), self._shears(z, self.dec(Kt[..., None]).view(sh)), Kh, ls)
 
     def context_coef(self, ctx, K=None):
         """symp head: shear coefficients for a free point at position L = len(ctx), shape (1, n_shear, 2, 2, n_mode)."""

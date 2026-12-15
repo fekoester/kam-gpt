@@ -34,6 +34,9 @@ ap.add_argument('--kick_size', type=float, default=0.3,
                 help='Gaussian std of delta; half of the kicks instead resample the state uniformly on the torus')
 ap.add_argument('--bottleneck', action='store_true',
                 help='symp head + hidden K: the context enters the map only through a scalar K_hat (aux NLL on K)')
+ap.add_argument('--dec_detach', action='store_true',
+                help='bottleneck: the K_hat path does not train the decoder (otherwise early, uncertain positions '
+                     'blur the decoder towards E[T_K | K_hat])')
 ap.add_argument('--k_weight', type=float, default=1.0, help='bottleneck: weight of the Gaussian NLL on K_hat')
 ap.add_argument('--eval_every', type=int, default=500)
 ap.add_argument('--threads', type=int, default=4)
@@ -165,7 +168,7 @@ for step in range(start, args.steps + 1):
     K = rng.uniform(args.Kmin, args.Kmax, args.bs)
     z, y, Kt = make_batch(q0, p0, K)
     if args.bottleneck:
-        out_hat, out_true, Kh, ls = model.train_outputs(z, Kt)
+        out_hat, out_true, Kh, ls = model.train_outputs(z, Kt, detach_dec=args.dec_detach)
         nll = (0.5 * ((Kh - Kt[:, None]) * torch.exp(-ls)) ** 2 + ls).mean()
         loss_map = lossfn(out_hat, y)
         loss = loss_map + lossfn(out_true, y) + args.k_weight * nll

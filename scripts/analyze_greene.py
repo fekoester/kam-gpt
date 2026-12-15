@@ -194,7 +194,7 @@ for (m, n, q0, Kn) in fams:
     print(summary[-1], flush=True)
 
 json.dump(dict(rows=rows, summary=summary, greene_true=[list(map(float, g)) for g in gk]),
-          open(os.path.join(run, 'greene.json'), 'w'), indent=1)
+          open(jpath, 'w'), indent=1)
 
 # ---------------- figure
 cols = plt.cm.viridis(np.linspace(0, 0.9, len(fams)))
