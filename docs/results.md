@@ -89,7 +89,7 @@ through one scalar.
 | late MSE rot / isl / chaos | 3.6 / 9.8 / 3.1e-6 | 1.6 / 4.8 / 13.8e-6 | 2.5 / 39 / 1.4e-6 |
 | decoder rms\|dec(K) − T_K\| (grid, K = 0.5–1.4) | — | 1.0–3.4e-5 | 2.4–8.3e-5 |
 | encoder: median \|K̂ − K\| at L = 8 / 64 / 127 | 3.8 / 1.2 / 1.3e-3 (K_eff) | 6.2 / 1.5 / 1.1e-3 | 2.8 / 1.0 / 1.2e-3 |
-| decoder fit: median \|K* − K\| at L = 2 / 8 / 127 | — | <1e-5 / ~1e-6 / ~1e-6 | 7e-6 / 1.5e-6 / 1.2e-6 |
+| decoder fit: median \|K* − K\| at L = 2 / 8 / 127 | — | 7e-6 / 2.5e-6 / 1.8e-6 | 7e-6 / 1.5e-6 / 1.2e-6 |
 | K_eff − K across Greene contexts, encoder | 0.000 ± 0.0015 | +0.0001 ± 0.0026 | −0.0001 ± 0.0013 |
 | K_eff − K across Greene contexts, decoder fit | — | 0.0000 ± 0.000002 | 0.0000 ± 0.000001 |
 | off-orbit error at K = 0.97, r = 0 → 1.8 | 1.5 → 1.9e-3 | 1.2 → 1.0e-3 (flat) | 0.4 → 0.3e-3 (flat) |
