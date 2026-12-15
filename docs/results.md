@@ -50,14 +50,85 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
 - **Hidden-K precision: solved by the K bottleneck** (see the 2026-12-15 entry). The transformer is limited
   by its amortised K estimate, which stays at 1e-3 whatever the size, steps or supervision. Fitting the
   model's own learned decoder to the context transitions gives K to ~1e-6 and the K-given-level Greene
-  thresholds, with or without kicks. Open: can the encoder learn the algebraic inversion K = Δp/sin q itself,
-  for example through an increment input or iterative refinement layers?
+  thresholds, with or without kicks. Encoder improvements (2026-12-15 evening entry): transition inputs and an
+  exact least-squares readout do not help the transformer, because its attention-based estimate bypasses them.
+  A per-transition statistic with no attention halves the error (6e-4) and learns the LS weighting. The
+  remaining floor is the invariant-measure average of the statistic's approximation error.
 - **Critical scaling.** Done out to 144/233 (see the 2026-12-15 entry): each context has a constant offset
   δK(c), with spread 1.4e-4, and K_c^θ = 0.97170 ± 0.00014. Next would be the self-similar orbit scaling.
 - **Penalty instead of architecture.** Can a symplecticity penalty, ‖JᵀΩJ − Ω‖ on kicked points, substitute
   for the symp head?
 - **Write-up.** The kick result plus the Greene-as-probe framing is the paper-shaped contribution, relative to
   the parameter-aware reservoir-computing literature (Kong, Patel & Ott, Zhang et al.).
+
+---
+
+## 2026-12-15 (evening): Improving the encoder. Attention-based K readouts plateau at 1e-3; a per-transition statistic halves it
+
+**Question.** The K bottleneck reaches K-given precision only through the decoder fit (`BN_REFINE`, ~1e-6).
+The amortised encoder K̂ stays at ~1e-3. Can a better encoder close that gap?
+
+**Variants** (all: d128, 4 layers, bottleneck, `--dec_detach`, no kicks, 10k steps, same data and schedule).
+- `--enc_trans`: each token also receives z_{t−1} (Fourier features) and the wrapped increment Δz_t, so one token
+  sees a whole transition without an attention hop.
+- `--khead ratio`: K̂_t = (λ₀K₀ + Σ_{s≤t} a_s)/(λ₀ + Σ_{s≤t} b_s), with b_s ≥ 0, read from the residual stream.
+  This is the posterior mean of a Bayesian linear regression. It is exact least squares if a = Δp sin q_{s−1}
+  and b = sin² q_{s−1}, since Δp = K sin q_{s−1} exactly. σ_t ∝ (λ₀ + Σb)^(−1/2) comes for free.
+- `--khead local`: the same ratio readout, but a_s and b_s come from a per-token MLP (2×128, GELU) of the single
+  transition (z_{s−1}, z_s). There is no attention, and the transformer is not used at all.
+
+| encoder | median abs(K̂−K), L = 2 / 8 / 32 / 127 | K_eff − K at Greene contexts: std (median abs) | late-orbit MSE rot / isl / chaos |
+|---|---|---|---|
+| transformer, direct head (baseline) | 0.17 / 6.2e-3 / 1.6e-3 / 1.1e-3 | 2.6e-3 (1.3e-3) | 1.6 / 4.8 / 14 e-6 |
+| + transition inputs | 0.15 / 8.8e-3 / 1.5e-3 / 1.1e-3 | 1.6e-3 (1.2e-3) | 1.2 / 2.2 / 7.0 e-6 |
+| ratio head | 0.08 / 1.3e-2 / 3.0e-3 / 1.8e-3 | 2.6e-3 (1.8e-3) | 2.2 / 4.1 / 15 e-6 |
+| transition inputs + ratio head | 0.08 / 1.4e-2 / 2.8e-3 / 1.6e-3 | 2.7e-3 (1.5e-3) | 2.5 / 3.2 / 8.9 e-6 |
+| **local per-transition statistic** | **0.034 / 3.7e-3 / 1.2e-3 / 6.4e-4** | **1.3e-3 (7.6e-4)** | **0.66 / 2.1 / 0.74 e-6** |
+| local + decoder fit of K (`BN_REFINE`) | 6.5e-6 / 1.9e-6 / 1.4e-6 / 1.3e-6 | — | — |
+
+Greene thresholds in K_eff coordinates are the same for every variant: K_n^θ − K_n = +3 to +10 (×1e-5), as
+expected for a one-parameter decoder family. The encoder only decides *which* member of the family a context
+selects.
+
+**Neither change to the transformer helps.** All four transformer encoders follow nearly the same learning
+curve, and their drops track the cosine LR decay. The anatomy of the ratio head (`scripts/diag/diag_ratio.py`, on 512 random
+orbits) shows why:
+- b_s does not track sin² q_{s−1} (correlation 0.14). The weights are roughly uniform.
+- The per-token estimates a_s/b_s are off by about 7%, but their errors are strongly anticorrelated
+  (lag-1 autocorrelation −0.35). As a result Σ_{s≤L} u_s, with u_s = a_s − K b_s, grows from 0.5 to 1 between
+  L = 4 and 64, against 1.0 to 4.4 for iid errors.
+- So the network computes a running K̂ with attention and writes a_s = K̂_s·den_s − K̂_{s−1}·den_{s−1}. The sum
+  telescopes and the ratio head turns back into a direct head. The exact readout is bypassed, not used.
+
+**Removing attention from the statistics forces the regression.** With the local head the sums cannot
+telescope through a running estimate.
+- The network learns the least-squares weighting: b_s ≈ 6.4·sin² q_{s−1}, correlation 0.87.
+- K̂ halves at large L and is 2–5× better at small L. It was still improving when the LR decayed.
+- The late-orbit map error is the best of any hidden-K model, 1e-6.
+- It also trains 20× faster (0.04 s/step), since no transformer pass is needed.
+The local head is not specific to the standard map. For any Markov system the log-likelihood factorises over
+transitions, log p(z_{1:L} | K) = Σ_s log p(z_s | z_{s−1}, K), so per-transition sufficient statistics summed over
+the context are the general structure. Their ratio is exact when K enters linearly. The transformer does not
+discover this factorisation on its own.
+
+**What sets the remaining floor: ergodic averaging of approximation error.** Control (`scripts/diag/sup_stat.py`): the same
+MLP is trained *directly* on the ideal statistics (Δp sin q_{s−1}, sin² q_{s−1}).
+- Per token it is far more precise: K from one transition to 2.6e-3, against 2.4e-2 end to end.
+- But at L = 127 it is worse, 1.2e-3 against 6e-4, and flat in L: 1.3e-3 at L = 8, 1.2e-3 at L = 127.
+- The approximation error ε(z) is a smooth field on the torus. Along a quasi-periodic orbit,
+  (1/L) Σ_s ε(z_s) → ⟨ε⟩_μ, the average over that orbit's invariant measure. This is a nonzero bias per torus,
+  not noise, so it does not average away.
+- The K floor is therefore ⟨ε_a − K ε_b⟩_μ / ⟨b⟩_μ. End-to-end training optimises exactly this orbit-averaged
+  quantity, which is why it wins at large L despite noisier tokens.
+- The decoder fit avoids the problem, because its only learned function is the 1-D map K ↦ shear coefficients,
+  fitted to 1e-5.
+
+Pending: the local head at 100k steps (d_loc 128 and 512), to see how far the per-transition statistic can be
+pushed by optimisation alone.
+
+Code: `kamgpt/model.py` (`OrbitGPT.encode`, `--enc_trans`, `--khead ratio|local`, `--d_loc`). Runs:
+`runs/cont_symp_bnd_{trans,ratio,transratio,local}_hiddenK`. Tests: `test_encoder_variants`,
+`test_local_head_is_least_squares`.
 
 ---
 

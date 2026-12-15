@@ -39,6 +39,7 @@ ap.add_argument('--dec_detach', action='store_true',
                      'blur the decoder towards E[T_K | K_hat])')
 ap.add_argument('--enc_trans', action='store_true', help='bottleneck: transition (previous state, increment) inputs')
 ap.add_argument('--khead', default='direct', choices=['direct', 'ratio', 'local'], help='bottleneck: K readout')
+ap.add_argument('--d_loc', type=int, default=128, help='bottleneck, khead local: width of the per-transition MLP')
 ap.add_argument('--k_weight', type=float, default=1.0, help='bottleneck: weight of the Gaussian NLL on K_hat')
 ap.add_argument('--eval_every', type=int, default=500)
 ap.add_argument('--threads', type=int, default=4)
@@ -111,7 +112,7 @@ ev_batch = make_batch(ev['q0'], ev['p0'], ev['K'], train=False)  # eval on clean
 
 model = OrbitGPT(nb=nb, d=args.d, n_layer=args.layers, n_head=args.heads, T=T, use_K=not args.hidden_K,
                  head='cat' if args.variant == 'token' else args.head, bottleneck=args.bottleneck,
-                 enc_trans=args.enc_trans, khead=args.khead)
+                 enc_trans=args.enc_trans, khead=args.khead, d_loc=args.d_loc)
 print(f'params: {model.n_params()/1e6:.3f}M', flush=True)
 opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01, betas=(0.9, 0.95))
 sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=args.steps, pct_start=0.05)

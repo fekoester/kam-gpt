@@ -42,7 +42,7 @@ class Block(nn.Module):
 
 class OrbitGPT(nn.Module):
     def __init__(self, nb=32, d=128, n_layer=4, n_head=4, T=128, n_freq=4, use_K=True, head='cat',
-                 bottleneck=False, d_dec=64, enc_trans=False, khead='direct'):
+                 bottleneck=False, d_dec=64, enc_trans=False, khead='direct', d_loc=128):
         super().__init__()
         self.cfg = dict(nb=nb, d=d, n_layer=n_layer, n_head=n_head, T=T, n_freq=n_freq, use_K=use_K, head=head)
         if bottleneck:
@@ -63,6 +63,8 @@ class OrbitGPT(nn.Module):
         if enc_trans or khead != 'direct':
             assert bottleneck
             self.cfg.update(enc_trans=enc_trans, khead=khead)
+            if khead == 'local' and d_loc != 128:
+                self.cfg.update(d_loc=d_loc)
         self.head_type = head
         self.n_freq, self.use_K, self.nb = n_freq, use_K, nb
         self.inp = nn.Linear(4 * n_freq, d)
@@ -98,8 +100,8 @@ class OrbitGPT(nn.Module):
             nn.init.zeros_(self.Khead.weight); nn.init.zeros_(self.Khead.bias)
             if khead == 'local':
                 nin = 8 * n_freq + 2
-                self.loc = nn.Sequential(nn.Linear(nin, 128), nn.GELU(), nn.Linear(128, 128), nn.GELU(),
-                                         nn.Linear(128, 2))
+                self.loc = nn.Sequential(nn.Linear(nin, d_loc), nn.GELU(), nn.Linear(d_loc, d_loc), nn.GELU(),
+                                         nn.Linear(d_loc, 2))
                 nn.init.zeros_(self.loc[-1].weight); nn.init.zeros_(self.loc[-1].bias)
             if khead in ('ratio', 'local'):   # outputs (u, beta): b = softplus(beta), a = b + u  (so K_hat starts at K0 = 1)
                 self.K0 = nn.Parameter(torch.tensor(1.0))
