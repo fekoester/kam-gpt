@@ -25,7 +25,7 @@ M = {  # key: (run, label, colour)
     'local100k': ('cont_symp_bnd_local100k_hiddenK', 'per-transition statistic, 100k steps', '#00b894'),
     'local512': ('cont_symp_bnd_local512_100k_hiddenK', 'per-transition, width 512, 100k', '#8e5bd0'),
     'local300k': ('cont_symp_bnd_local300k_hiddenK', 'per-transition statistic, 300k steps', '#5a3d00'),
-    'refine': ('cont_symp_bnd_local100k_hiddenK_refine', 'decoder fit of K', '#ee7fac'),
+    'refine': ('cont_symp_bnd_local300k_hiddenK_refine', 'decoder fit of K (300k model)', '#ee7fac'),
 }
 plt.rcParams.update({'font.size': 9, 'axes.spines.top': False, 'axes.spines.right': False,
                      'axes.grid': True, 'grid.color': '#e6e6e6', 'grid.linewidth': 0.6})
@@ -45,7 +45,8 @@ for key, (run, lab, col) in M.items():
     else:
         ax[0].loglog(Ls, y, marker='o', color=col, lw=2, ms=3.5, label=lab, ls='--' if key == 'refine' else '-')
 ax[0].set(xlabel='context length L', ylabel='median |K̂ − K|', title='(a) inferring the hidden K from context')
-ax[0].legend(fontsize=7, frameon=False)
+ax[0].set_ylim(2e-8, 0.4)
+ax[0].legend(fontsize=7, frameon=False, loc='lower left', bbox_to_anchor=(0.0, 0.15))
 
 # (b)
 def evals(run):
@@ -76,7 +77,7 @@ ax[1].set(xlabel='training step (one-cycle LR schedule per run)', ylabel='median
 ax[1].legend(fontsize=7, frameon=False)
 
 # (c)
-for key in ('ratio', 'local', 'local100k'):
+for key in ('ratio', 'local', 'local100k', 'local300k'):
     run, lab, col = M[key]
     A = anatomy(R('runs', run))
     L = np.array(A['L'])

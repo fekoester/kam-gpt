@@ -52,8 +52,8 @@ Newest first. Numbers come from the scripts named; figures are in `figs/`.
   model's own learned decoder to the context transitions gives K to ~1e-6 and the K-given-level Greene
   thresholds, with or without kicks. Encoder improvements (2026-12-15 evening entry): transition inputs and an
   exact least-squares readout do not help the transformer, because its attention-based estimate bypasses them.
-  A per-transition statistic with no attention learns the LS weighting: 6e-4 at 10k steps, 1.1e-4 at 100k
-  (10× the transformer). The remaining floor is the invariant-measure average of the statistic's
+  A per-transition statistic with no attention learns the LS weighting: 6e-4 at 10k steps, 1.1e-4 at 100k,
+  6.8e-5 at 300k (16× the transformer). The gain per decade of steps is shrinking. The remaining floor is the invariant-measure average of the statistic's
   approximation error.
 - **Critical scaling.** Done out to 144/233 (see the 2026-12-15 entry): each context has a constant offset
   δK(c), with spread 1.4e-4, and K_c^θ = 0.97170 ± 0.00014. Next would be the self-similar orbit scaling.
@@ -138,11 +138,22 @@ MLP is trained *directly* on the ideal statistics (Δp sin q_{s−1}, sin² q_{s
   1.5e-3 against 1.6e-3 at step 40k, on the same one-cycle schedule. The run was stopped by the session's 2 h
   job limit at step 49.6k; resume it from runs/cont_symp_bnd_local512_100k_hiddenK/ckpt.pt (step 45k). The
   precision is limited by optimisation steps, not by the capacity of the statistic network.
-- A d_loc 128 run at 300k steps, testing the steps^(−0.75) scaling (prediction: ~5e-5), was stopped by the job
-  limit at step 180k (checkpoint at 180k). At that point it is still at high LR, with median abs(K̂−K) at L = 127
-  ≈ 8e-4. The gain comes in the final LR decay: in the 100k run the error went from 1.1e-3 at 60% to 1.1e-4 at
-  the end. Not yet conclusive. Resume with `--resume` from runs/cont_symp_bnd_local300k_hiddenK/ckpt.pt; about
-  1.3 h remain at 0.04 s/step.
+- **300k steps (d_loc 128; resumed once from the step-180k checkpoint).**
+
+  | steps | median abs(K̂−K) at L = 127 (EVAL) | K-inference sweep, L = 2 / 8 / 32 / 127 | K_eff − K at Greene contexts: std (median abs) |
+  |---|---|---|---|
+  | 10k | 5.1e-4 | 3.4e-2 / 3.7e-3 / 1.2e-3 / 6.4e-4 | 1.3e-3 (7.6e-4) |
+  | 100k | 1.1e-4 | 4.8e-3 / 7.9e-4 / 1.9e-4 / 1.5e-4 | 3.5e-4 (1.4e-4) |
+  | 300k | 6.8e-5 | 4.3e-3 / 4.0e-4 / 1.3e-4 / 8.5e-5 | 2.1e-4 (8.3e-5) |
+
+  - The precision keeps improving, but the exponent flattens from ~0.65 (10k → 100k) to ~0.45–0.5
+    (100k → 300k). The steps^(−0.75) prediction (~5e-5) was too optimistic.
+  - The rms error (6.8e-4 at L = 127) is ~8× the median. It is dominated by a few outlier contexts.
+  - Anatomy: corr(b, sin² q) = 0.93; per-token error 0.23%. The per-orbit mean of u has std 2.9e-4, giving a
+    bias scale of 2.9e-4/⟨b⟩ ≈ 1.2e-4. This is still the ergodic-averaging floor, now 10× lower.
+  - The decoder fit of K reaches 1.0e-7 at L ≥ 8. With the true K, the decoder's K_eff − K is −1e-5 ± 8e-6.
+  - Late-orbit map MSE: rot 2e-8, isl 2e-7, chaos 1e-8.
+  - The Greene thresholds in K_eff coordinates are unchanged: +4 to +7e-5 for 3/5 … 34/55.
 
 Figure: `figs/encoder.png` (`scripts/fig_encoder.py`):
 - (a) K inference vs L;

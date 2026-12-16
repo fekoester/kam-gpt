@@ -97,14 +97,14 @@ for i, (name, R) in enumerate(allres.items()):
     for kk, ls in (('0', ':'), ('1', '--'), ('2', '-')):
         sm = R['summary'][kk]
         x = [L for L in Ls if sm[str(L)]['n'] > 0]
-        ax[0].loglog(x, [sm[str(L)]['med_abs_dK'] + 1e-6 for L in x], ls, color=cols[i],
+        ax[0].loglog(x, [sm[str(L)]['med_abs_dK'] + 1e-6 for L in x], ls, color=cols[i % 20],
                      label=f'{name} ({KIND[int(kk)]})' if kk == '2' else None)
-        ax[1].loglog(x, [sm[str(L)]['med_shape'] for L in x], ls, color=cols[i])
+        ax[1].loglog(x, [sm[str(L)]['med_shape'] for L in x], ls, color=cols[i % 20])
     rows = R['rows']
     for K in Ks:
         sel = [r for r in rows if r['K'] == K and r['L'] == 64]
         ax[2].scatter(np.full(len(sel), K) + 0.01 * (i - len(allres) / 2), [r['dK'] for r in sel], s=6,
-                      color=cols[i])
+                      color=cols[i % 20])
 ax[0].set(xlabel='context length L', ylabel='median |K_eff - K|', title='in-context inference of K')
 ax[0].legend(fontsize=7)
 ax[1].set(xlabel='context length L', ylabel='median rms |F_c - T_{K_eff}|',
