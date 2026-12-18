@@ -1,6 +1,6 @@
 """Control: supervised fit of the ideal LS statistics (dp sin q_prev, sin^2 q_prev) by the local-head MLP."""
-import sys, math, numpy as np, torch, torch.nn as nn
-sys.path.insert(0, '/home/user/kam-gpt')
+import os, sys, math, numpy as np, torch, torch.nn as nn
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 from kamgpt.model import fourier_features
 from kamgpt.stdmap import orbits
 torch.set_num_threads(1); torch.manual_seed(0)

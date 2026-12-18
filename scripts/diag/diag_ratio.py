@@ -1,6 +1,6 @@
 """Per-token anatomy of the ratio K head: a_s, b_s vs the ideal LS statistics dp*sin q, sin^2 q."""
 import sys, os, numpy as np, torch, torch.nn.functional as F
-sys.path.insert(0, '/home/user/kam-gpt')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 from kamgpt.model import OrbitGPT
 from kamgpt.stdmap import orbits
 torch.set_num_threads(3)

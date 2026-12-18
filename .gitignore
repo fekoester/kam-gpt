@@ -10,3 +10,4 @@ data/*.npz
 data/*.npy
 *.log
 runs/*/threads
+runs/*/.done/

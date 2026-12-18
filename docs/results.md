@@ -1,8 +1,9 @@
 # Results log
 
-Newest first. Numbers come from the scripts named; figures are in `figs/`.
+The project's lab notebook: every experiment with its numbers, newest first. For the overview, start with the
+[README](../README.md). Numbers come from the scripts named; figures are in `figs/`.
 
-## Morning summary (2026-12-15): what the overnight runs established
+## Summary (2026-12-15): what the main runs established
 
 **Question.** Does a small transformer, trained on standard-map orbits, learn a map whose own KAM structure
 (Greene residues, last golden torus) matches the true one?
